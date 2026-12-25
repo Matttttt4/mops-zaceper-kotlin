@@ -54,7 +54,6 @@ class Citizen(
     var actionType: String = "",
     var reactTimer: Float = 0f
 )
-
 object TrainRenderer {
     fun blend(c1: Int, c2: Int, t: Float): Int {
         val k = t.coerceIn(0f, 1f)
@@ -65,30 +64,32 @@ object TrainRenderer {
     }
 
     fun drawSky(c: Canvas, p: Paint, timeOfDay: Float, w: Float, h: Float): Float {
+        p.style = Paint.Style.FILL
         val (top, bot, dark) = when {
-            timeOfDay < 0.4f -> Triple(Color.rgb(66, 152, 238), Color.rgb(186, 226, 255), 0f)
-            timeOfDay < 0.65f -> {
-                val t = (timeOfDay - 0.4f) / 0.25f
+            timeOfDay < 0.38f -> Triple(Color.rgb(66, 152, 238), Color.rgb(186, 226, 255), 0f)
+            timeOfDay < 0.56f -> {
+                val t = (timeOfDay - 0.38f) / 0.18f
                 Triple(
-                    blend(Color.rgb(66, 152, 238), Color.rgb(88, 36, 98), t),
-                    blend(Color.rgb(186, 226, 255), Color.rgb(235, 128, 72), t),
-                    t * 0.85f
+                    blend(Color.rgb(66, 152, 238), Color.rgb(92, 42, 108), t),
+                    blend(Color.rgb(186, 226, 255), Color.rgb(242, 134, 72), t),
+                    t * 0.65f
                 )
             }
-            timeOfDay < 0.8f -> {
-                val t = ((timeOfDay - 0.65f) / 0.15f).coerceIn(0f, 1f)
+            timeOfDay < 0.72f -> {
+                val t = (timeOfDay - 0.56f) / 0.16f
                 Triple(
-                    blend(Color.rgb(88, 36, 98), Color.rgb(15, 21, 44), t),
-                    blend(Color.rgb(235, 128, 72), Color.rgb(34, 44, 78), t),
-                    0.85f + t * 0.15f
+                    blend(Color.rgb(92, 42, 108), Color.rgb(14, 20, 44), t),
+                    blend(Color.rgb(242, 134, 72), Color.rgb(30, 42, 76), t),
+                    0.65f + t * 0.35f
                 )
             }
+            timeOfDay < 0.88f -> Triple(Color.rgb(14, 20, 44), Color.rgb(30, 42, 76), 1f)
             else -> {
-                val t = (timeOfDay - 0.9f) / 0.1f
+                val t = (timeOfDay - 0.88f) / 0.12f
                 Triple(
-                    blend(Color.rgb(15, 21, 44), Color.rgb(66, 152, 238), t),
-                    blend(Color.rgb(34, 44, 78), Color.rgb(186, 226, 255), t),
-                    0.8f * (1f - t)
+                    blend(Color.rgb(14, 20, 44), Color.rgb(66, 152, 238), t),
+                    blend(Color.rgb(30, 42, 76), Color.rgb(186, 226, 255), t),
+                    1f - t
                 )
             }
         }
@@ -169,7 +170,6 @@ object TrainRenderer {
             c.drawLine(hx + f * 8.5f, hy + 5f, hx + f * (6f + stretch * 3f), hy + 6.5f + w1 * 0.3f, p)
         }
     }
-
     fun drawTrain(
         c: Canvas, p: Paint, kind: TrainKind, trainX: Float, trainLen: Float,
         trainH: Float, railY: Float, dark: Float, bgScroll: Float, wheelAngle: Float, dir: Float
@@ -187,9 +187,6 @@ object TrainRenderer {
             c.drawRect(pxPole - 30f, topY - 98f, pxPole + 38f, topY - 94f, p)
             pxPole += 420f
         }
-
-        p.color = Color.argb(70, 140, 60, 66)
-        c.drawRect(0f, topY - 82f, 0f, topY - 80f, p)
 
         for (g in 0..1) {
             val gx = trainX + carW * (g + 1) + accW * g
@@ -224,7 +221,7 @@ object TrainRenderer {
             val (bodyCol, roofCol, stripeMain, skirtCol) = when (kind) {
                 TrainKind.SAPSAN -> arrayOf(Color.rgb(240, 244, 252), Color.rgb(210, 38, 44), Color.rgb(28, 78, 175), Color.rgb(55, 62, 75))
                 TrainKind.LASTOCHKA -> arrayOf(Color.rgb(214, 220, 228), Color.rgb(120, 128, 140), Color.rgb(214, 34, 42), Color.rgb(55, 62, 75))
-                TrainKind.IVOLGA -> arrayOf(Color.rgb(248, 250, 252), Color.rgb(92, 98, 110), Color.rgb(34, 88, 46), Color.rgb(55, 62, 75))
+                TrainKind.IVOLGA -> arrayOf(Color.rgb(248, 250, 252), Color.rgb(92, 98, 110), Color.rgb(220, 38, 65), Color.rgb(55, 62, 75))
                 TrainKind.EP2D -> arrayOf(Color.rgb(232, 236, 242), Color.rgb(148, 156, 168), Color.rgb(236, 124, 24), Color.rgb(55, 62, 75))
             }
 
@@ -339,7 +336,6 @@ object TrainRenderer {
             }
         }
     }
-
     fun drawScheduleBoard(
         c: Canvas, p: Paint, x: Float, y: Float, kind: TrainKind, dir: Float,
         phase: String, stopTimer: Float, nextName: String
@@ -437,22 +433,53 @@ object TrainRenderer {
                 c.drawText("УКРЫТИЕ", w * 0.85f, platY - 28f, p)
             }
             else -> {
-                p.color = Color.rgb(74, 86, 108); c.drawRect(w * 0.08f, platY - 265f, w * 0.34f, platY, p)
-                p.color = Color.rgb(58, 68, 88); c.drawRect(w * 0.36f, platY - 220f, w * 0.68f, platY, p)
-                p.color = if (dark > 0.25f) Color.rgb(255, 220, 110) else Color.rgb(155, 210, 245)
-                for (row in 0..3) {
-                    c.drawRect(w * 0.11f, platY - 240f + row * 52f, w * 0.31f, platY - 210f + row * 52f, p)
-                    c.drawRect(w * 0.40f, platY - 195f + row * 45f, w * 0.64f, platY - 170f + row * 45f, p)
+                val buildings = listOf(
+                    floatArrayOf(w * 0.04f, platY - 295f, w * 0.21f, Color.rgb(168, 152, 136).toFloat()),
+                    floatArrayOf(w * 0.19f, platY - 335f, w * 0.37f, Color.rgb(118, 132, 152).toFloat()),
+                    floatArrayOf(w * 0.36f, platY - 260f, w * 0.55f, Color.rgb(186, 138, 114).toFloat()),
+                    floatArrayOf(w * 0.54f, platY - 315f, w * 0.74f, Color.rgb(104, 118, 138).toFloat()),
+                    floatArrayOf(w * 0.73f, platY - 245f, w * 0.93f, Color.rgb(154, 148, 142).toFloat())
+                )
+                for ((bi, b) in buildings.withIndex()) {
+                    val bx1 = b[0]; val by1 = b[1]; val bx2 = b[2]; val bCol = b[3].toInt()
+                    p.style = Paint.Style.FILL
+                    p.color = bCol
+                    c.drawRect(bx1, by1, bx2, platY, p)
+                    p.color = Color.rgb(54, 60, 72)
+                    c.drawRect(bx1 - 4f, by1 - 8f, bx2 + 4f, by1, p)
+                    p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = Color.rgb(42, 48, 58)
+                    c.drawRect(bx1, by1, bx2, platY, p)
+
+                    p.style = Paint.Style.FILL
+                    val cols = 3
+                    val rows = ((platY - by1 - 24f) / 42f).toInt().coerceAtLeast(3)
+                    val cellW = (bx2 - bx1 - 20f) / cols
+                    for (r in 0 until rows) {
+                        for (col in 0 until cols) {
+                            val wx = bx1 + 12f + col * cellW
+                            val wy = by1 + 16f + r * 40f
+                            val litWin = dark > 0.25f && ((bi + r + col) % 2 == 0)
+                            p.color = if (litWin) Color.rgb(255, 224, 115) else Color.rgb(58, 76, 98)
+                            c.drawRect(wx, wy, wx + cellW - 10f, wy + 22f, p)
+                            if (col == 1 && r > 0) {
+                                p.color = Color.rgb(72, 78, 90)
+                                c.drawRect(wx - 4f, wy + 14f, wx + cellW - 6f, wy + 25f, p)
+                            }
+                        }
+                    }
                 }
-                val sx = w * 0.74f
-                p.color = Color.rgb(54, 115, 185); c.drawRoundRect(sx, platY - 150f, sx + 225f, platY, 10f, 10f, p)
-                p.color = Color.rgb(255, 235, 130); c.drawRoundRect(sx + 10f, platY - 190f, sx + 207f, platY - 150f, 6f, 6f, p)
-                p.color = Color.BLACK; p.textAlign = Paint.Align.CENTER; p.textSize = 20f
-                c.drawText("ЛАРЕК", sx + 112f, platY - 163f, p)
+                for (lx in floatArrayOf(w * 0.14f, w * 0.48f, w * 0.84f)) {
+                    p.style = Paint.Style.FILL
+                    p.color = Color.rgb(45, 50, 60)
+                    c.drawRect(lx - 3f, platY - 125f, lx + 3f, platY, p)
+                    c.drawRect(lx - 14f, platY - 128f, lx + 14f, platY - 123f, p)
+                    p.color = if (dark > 0.25f) Color.rgb(255, 240, 150) else Color.rgb(210, 220, 230)
+                    c.drawCircle(lx - 12f, platY - 121f, 4.5f, p)
+                    c.drawCircle(lx + 12f, platY - 121f, 4.5f, p)
+                }
             }
         }
     }
-
     fun drawCitizen(c: Canvas, p: Paint, cit: Citizen, platY: Float) {
         p.style = Paint.Style.FILL
         p.color = cit.shirtCol
