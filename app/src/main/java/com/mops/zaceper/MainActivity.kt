@@ -65,6 +65,7 @@ class GameView(context: Context) : View(context) {
     private var wanted = 0
     private var wantedCooldown = 0f
     private var policeAlert = false
+    private var policeStationsLeft = 0
     private var cityStarLock = false
 
     private var hasGloves = prefs.getBoolean("hasGloves", false)
@@ -197,10 +198,14 @@ class GameView(context: Context) : View(context) {
         if (escapeInvuln > 0f) escapeInvuln -= dt
         if (sandwichTimer > 0f) sandwichTimer -= dt
 
-        if (!hasBat || wanted == 0) policeAlert = false
+        if (!hasBat || wanted == 0 || policeStationsLeft <= 0) {
+            policeAlert = false
+            policeStationsLeft = 0
+        }
         if (wanted == 0) cityStarLock = false
 
-        if (policeAlert && hasBat && state == "PLAYING" && stationIdx != 4) {
+        val hasPoliceHere = guards.any { it.isPolice }
+        if (policeAlert && hasBat && hasPoliceHere && state == "PLAYING" && trainPhase != "TRANSIT" && stationIdx != 4) {
             sirenPhase += dt
             sirenTick += dt
             if (sirenTick >= 0.42f) {
@@ -348,14 +353,14 @@ class GameView(context: Context) : View(context) {
                             }
                         }
 
-                        if (wanted >= 4 && !emergencyStopped && travelProg > 35f) {
+                        // На перегоне полиция поезд НЕ останавливает — она дежурит на 2 соседних станциях
+                        if (wanted >= 4 && !policeAlert && !emergencyStopped && travelProg > 35f) {
                             SoundFX.siren(); emergencyStopped = true
-                            val isPol = (policeAlert && hasBat)
-                            bannerText = if (isPol) "4 ЗВЕЗДЫ! ОБЛАВА ПОЛИЦИИ!" else "4 ЗВЕЗДЫ! ЭКСТРЕННАЯ ОСТАНОВКА ПОЕЗДА!"
+                            bannerText = "4 ЗВЕЗДЫ! ЭКСТРЕННАЯ ОСТАНОВКА ПОЕЗДА!"
                             bannerTimer = 3.5f
                             guards = mutableListOf(
-                                Guard(w * 0.15f, 1f, isPolice = isPol),
-                                Guard(w * 0.85f, -1f, isPolice = isPol)
+                                Guard(w * 0.15f, 1f, isPolice = false),
+                                Guard(w * 0.85f, -1f, isPolice = false)
                             )
                         }
 
@@ -373,7 +378,11 @@ class GameView(context: Context) : View(context) {
 
                         if (travelProg >= 100f) {
                             SoundFX.horn(); travelProg = 0f; stationIdx = nextSt; depotCoinActive = true; tbCalledByCitizen = false
-                            val polOnStation = (policeAlert && hasBat && stationIdx != 4)
+                            val polOnStation = (policeAlert && hasBat && policeStationsLeft > 0 && stationIdx != 4)
+                            if (polOnStation) {
+                                policeStationsLeft--
+                                if (policeStationsLeft <= 0) policeAlert = false
+                            }
                             val gCount = if (polOnStation) 2 else when (stationIdx) { 2, 3, 4 -> 2; 0, 5 -> 1; else -> 1 + wanted / 2 }
                             guards = MutableList(gCount) { i ->
                                 Guard(420f + i * 190f, if (i % 2 == 0) -1f else 1f, isPolice = polOnStation)
@@ -554,7 +563,7 @@ class GameView(context: Context) : View(context) {
                         if (onStation && stationIdx == 4 && px > w * 0.8f && wanted < 5) {
                             bushTimer += dt
                             if (bushTimer > 3.5f) {
-                                wanted = 0; policeAlert = false; cityStarLock = false; bushTimer = 0f
+                                wanted = 0; policeAlert = false; policeStationsLeft = 0; cityStarLock = false; bushTimer = 0f
                                 bannerText = "РОЗЫСК СБРОШЕН В КУСТАХ НА ЛЕСНОЙ!"; bannerTimer = 2.5f
                             }
                         } else bushTimer = 0f
@@ -589,6 +598,7 @@ class GameView(context: Context) : View(context) {
                                         SoundFX.siren()
                                         wanted = 4
                                         policeAlert = true
+                                        policeStationsLeft = 2
                                         wantedCooldown = 6f
                                         guards.add(Guard(if (px > w * 0.5f) 40f else w - 40f, if (px > w * 0.5f) 1f else -1f, isPolice = true))
                                         bannerText = "ОХРАННИК УВЕРНУЛСЯ! ВЫЗВАНА ПОЛИЦИЯ (4 ЗВЕЗДЫ)!"; bannerTimer = 3.2f
@@ -627,7 +637,7 @@ class GameView(context: Context) : View(context) {
                             val chaseSpd = if (g.isPolice) 195f else 155f
                             g.x += g.dir * chaseSpd * dt; g.spotTimer += dt
                             if (wanted == 0 && g.spotTimer > 1.0f) { SoundFX.siren(); wanted = 1; wantedCooldown = 4f }
-                            if (escapeInvuln <= 0f && abs(g.x - px) < 34f && !grabbed) {
+                            if (escapeInvuln <= 0f && abs(g.x - px) < 34f && py >= platY - 38f && !grabbed) {
                                 SoundFX.siren(); grabbed = true; escapeProg = 0.25f; grabTimer = 3.0f
                             }
                         } else {
@@ -667,6 +677,7 @@ class GameView(context: Context) : View(context) {
                             val hadBat = hasBat
                             hasBat = false
                             policeAlert = false
+                            policeStationsLeft = 0
                             jailReport = if (hadBat) {
                                 "4 ЗВЕЗДЫ: ИЗЪЯТА БИТА И -50% МОНЕТ (-$lost)"
                             } else {
@@ -676,7 +687,7 @@ class GameView(context: Context) : View(context) {
                             val fine = min(coins, st * 25); coins -= fine; jailReport = "РОЗЫСК $st ЗВ. ШТРАФ -$fine МОНЕТ"
                         }
                         saveProgress()
-                        wanted = 0; policeAlert = false; cityStarLock = false; tbCalledByCitizen = false
+                        wanted = 0; policeAlert = false; policeStationsLeft = 0; cityStarLock = false; tbCalledByCitizen = false
                         stationIdx = 0; trainPhase = "STOPPED"; emergencyStopped = false; state = "JAIL"
                     }
                 }
@@ -749,7 +760,7 @@ class GameView(context: Context) : View(context) {
                             when (i) {
                                 0 -> coffeeCount++
                                 1 -> hasGloves = true
-                                2 -> { wanted = max(0, wanted - 1); if (wanted == 0) { policeAlert = false; cityStarLock = false } }
+                                2 -> { wanted = max(0, wanted - 1); if (wanted == 0) { policeAlert = false; policeStationsLeft = 0; cityStarLock = false } }
                                 3 -> { stamina = 1f; sprintExhausted = false; sandwichTimer = 30f }
                             }
                         }
@@ -791,7 +802,7 @@ class GameView(context: Context) : View(context) {
                 if (jailTimer > 0f) {
                     p.color = Color.DKGRAY; canvas.drawRoundRect(ol, ot, ol + 340f, ot + 64f, 14f, 14f, p)
                     p.color = Color.LTGRAY; p.textSize = 24f; canvas.drawText("ОСТАЛОСЬ: ${"%.1f".format(jailTimer)} СЕК", w * 0.5f, ot + 42f, p)
-                } else {
+} else {
 p.color = Color.rgb(46, 178, 82); canvas.drawRoundRect(ol, ot, ol + 340f, ot + 64f, 14f, 14f, p)
 p.color = Color.WHITE; p.textSize = 24f; canvas.drawText("ВЫЙТИ НА ВОКЗАЛ", w * 0.5f, ot + 42f, p)
 if (hitRect(ol, ot, ol + 340f, ot + 64f)) {
