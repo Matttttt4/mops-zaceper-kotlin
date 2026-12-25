@@ -24,12 +24,12 @@ object SoundFX {
 }
 
 enum class TrainKind(val title: String, val kmh: Int, val speed: Float, val reward: Int) {
-    EP2D("ЭП2Д", 95, 220f, 25),
-    IVOLGA("ИВОЛГА", 120, 290f, 40),
-    LASTOCHKA("ЛАСТОЧКА", 160, 390f, 65),
-    SAPSAN("САПСАН", 240, 540f, 110)
+    ER2("ЭР2 РЕТРО", 85, 195f, 25),
+    EP2D("ЭП2Д", 95, 220f, 15),
+    IVOLGA("ИВОЛГА", 120, 290f, 30),
+    LASTOCHKA("ЛАСТОЧКА", 160, 390f, 55),
+    SAPSAN("САПСАН", 240, 540f, 100)
 }
-
 enum class GripSpot(val label: String, val mult: Float, val risk: Float) {
     ACCORDION("ГАРМОШКА", 0.8f, 0.015f),
     NOSE("НОС / СЦЕПКА", 1.0f, 0.045f),
@@ -105,7 +105,6 @@ object TrainRenderer {
         }
         return dark
     }
-
     fun drawPoliceFlashingOverlay(c: Canvas, p: Paint, w: Float, h: Float, sirenPhase: Float) {
         val isRed = sin(sirenPhase * 14f) > 0f
         p.style = Paint.Style.FILL
@@ -171,7 +170,6 @@ object TrainRenderer {
             c.drawLine(hx + f * 8.5f, hy + 5f, hx + f * (6f + stretch * 3f), hy + 6.5f + w1 * 0.3f, p)
         }
     }
-
     private fun drawRoofPantograph(c: Canvas, p: Paint, baseX: Float, roofY: Float, wireY: Float, dir: Float) {
         p.style = Paint.Style.FILL
         p.color = Color.rgb(45, 50, 60)
@@ -259,7 +257,6 @@ object TrainRenderer {
             p.color = Color.rgb(20, 22, 28)
             c.drawRoundRect(gx - 2f, topY + 6f, gx + accW + 2f, topY + trainH - 2f, 6f, 6f, p)
         }
-
         for (i in 0..2) {
             val cx = trainX + i * (carW + accW)
             val isLeftHead = (i == 0)
@@ -269,6 +266,7 @@ object TrainRenderer {
                 TrainKind.LASTOCHKA -> 48f
                 TrainKind.IVOLGA -> 38f
                 TrainKind.EP2D -> 22f
+                TrainKind.ER2 -> 28f
             }
 
             val leftX = if (isLeftHead) cx - noseExt else cx
@@ -279,6 +277,7 @@ object TrainRenderer {
                 TrainKind.LASTOCHKA -> arrayOf(Color.rgb(214, 220, 228), Color.rgb(120, 128, 140), Color.rgb(214, 34, 42), Color.rgb(55, 62, 75))
                 TrainKind.IVOLGA -> arrayOf(Color.rgb(248, 250, 252), Color.rgb(92, 98, 110), Color.rgb(220, 38, 65), Color.rgb(55, 62, 75))
                 TrainKind.EP2D -> arrayOf(Color.rgb(232, 236, 242), Color.rgb(148, 156, 168), Color.rgb(236, 124, 24), Color.rgb(55, 62, 75))
+                TrainKind.ER2 -> arrayOf(Color.rgb(38, 118, 64), Color.rgb(136, 144, 154), Color.rgb(245, 202, 46), Color.rgb(42, 48, 56))
             }
 
             val carPath = Path()
@@ -298,6 +297,8 @@ object TrainRenderer {
                     carPath.lineTo(leftX, topY + trainH)
                     carPath.close()
                 }
+            } else if (kind == TrainKind.ER2 && (isLeftHead || isRightHead)) {
+                carPath.addRoundRect(leftX, topY, rightX, topY + trainH, 34f, 34f, Path.Direction.CW)
             } else {
                 carPath.addRoundRect(leftX, topY, rightX, topY + trainH, 24f, 24f, Path.Direction.CW)
             }
@@ -311,6 +312,10 @@ object TrainRenderer {
 
             p.color = roofCol
             c.drawRect(leftX - 10f, topY, rightX + 10f, topY + 8f, p)
+            if (kind == TrainKind.ER2) {
+                p.color = Color.rgb(242, 232, 185)
+                c.drawRect(leftX - 10f, topY + 14f, rightX + 10f, topY + 44f, p)
+            }
             p.color = stripeMain
             c.drawRect(leftX - 10f, topY + trainH - 30f, rightX + 10f, topY + trainH - 16f, p)
             p.color = skirtCol
@@ -351,6 +356,10 @@ object TrainRenderer {
                 } else {
                     c.drawRoundRect(leftX + 10f, topY + 16f, cx + 6f, topY + 48f, 10f, 10f, p)
                 }
+                if (kind == TrainKind.ER2 && isFront) {
+                    p.color = Color.rgb(255, 252, 120)
+                    c.drawCircle(leftX + 18f, topY + 11f, 5.5f, p)
+                }
                 p.color = if (isFront) Color.rgb(255, 252, 95) else Color.rgb(220, 35, 35)
                 c.drawCircle(leftX + 14f, topY + trainH - 22f, 6.5f, p)
             }
@@ -363,6 +372,10 @@ object TrainRenderer {
                     c.drawPath(cab, p)
                 } else {
                     c.drawRoundRect(cx + carW - 6f, topY + 16f, rightX - 10f, topY + 48f, 10f, 10f, p)
+                }
+                if (kind == TrainKind.ER2 && isFront) {
+                    p.color = Color.rgb(255, 252, 120)
+                    c.drawCircle(rightX - 18f, topY + 11f, 5.5f, p)
                 }
                 p.color = if (isFront) Color.rgb(255, 252, 95) else Color.rgb(220, 35, 35)
                 c.drawCircle(rightX - 14f, topY + trainH - 22f, 6.5f, p)
@@ -392,7 +405,6 @@ object TrainRenderer {
             }
         }
     }
-
     fun drawScheduleBoard(
         c: Canvas, p: Paint, x: Float, y: Float, kind: TrainKind, dir: Float,
         phase: String, stopTimer: Float, nextName: String
@@ -436,48 +448,183 @@ object TrainRenderer {
         c.drawText("КМ/Ч", x + 56f, y + 51f, p)
     }
 
-    // Аккуратный киоск с полосатым козырьком, витриной и прилавком (без лишней вывески)
     private fun drawBeautifulKiosk(c: Canvas, p: Paint, sx: Float, platY: Float, dark: Float) {
-        val kw = 232f
+        val kw = 220f
         p.style = Paint.Style.FILL
-        p.color = Color.rgb(44, 62, 92)
-        c.drawRoundRect(sx, platY - 150f, sx + kw, platY, 12f, 12f, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(26, 36, 56)
-        c.drawRoundRect(sx, platY - 150f, sx + kw, platY, 12f, 12f, p)
+        p.color = Color.rgb(52, 74, 108)
+        c.drawRoundRect(sx, platY - 148f, sx + kw, platY, 12f, 12f, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(30, 44, 68)
+        c.drawRoundRect(sx, platY - 148f, sx + kw, platY, 12f, 12f, p)
 
-        // Светящаяся витрина
+        val winL = sx + 18f; val winT = platY - 114f; val winR = sx + kw - 18f; val winB = platY - 46f
         p.style = Paint.Style.FILL
-        p.color = if (dark > 0.25f) Color.rgb(255, 232, 148) else Color.rgb(185, 228, 250)
-        c.drawRoundRect(sx + 16f, platY - 114f, sx + kw - 16f, platY - 46f, 8f, 8f, p)
+        p.color = if (dark > 0.25f) Color.rgb(185, 228, 255) else Color.rgb(142, 212, 248)
+        c.drawRoundRect(winL, winT, winR, winB, 8f, 8f, p)
 
-        // Полка и напитки в витрине
-        p.color = Color.rgb(92, 64, 42)
-        c.drawRect(sx + 18f, platY - 80f, sx + kw - 18f, platY - 75f, p)
-        p.color = Color.rgb(148, 86, 48)
-        c.drawRect(sx + 34f, platY - 100f, sx + 50f, platY - 80f, p)
-        c.drawRect(sx + 58f, platY - 100f, sx + 74f, platY - 80f, p)
-        p.color = Color.rgb(52, 178, 96)
-        c.drawRoundRect(sx + 94f, platY - 104f, sx + 108f, platY - 80f, 4f, 4f, p)
-        p.color = Color.rgb(232, 152, 52)
-        c.drawOval(sx + 126f, platY - 96f, sx + 164f, platY - 80f, p)
-        p.color = Color.rgb(220, 62, 68)
-        c.drawRoundRect(sx + 178f, platY - 102f, sx + 196f, platY - 80f, 4f, 4f, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.argb(165, 255, 255, 255)
+        c.drawLine(winL + 16f, winB - 12f, winL + 42f, winT + 12f, p)
+        c.drawLine(winL + 32f, winB - 12f, winL + 58f, winT + 12f, p)
 
-        // Прилавок
-        p.color = Color.rgb(218, 152, 68)
-        c.drawRect(sx + 8f, platY - 48f, sx + kw - 8f, platY - 38f, p)
-        p.color = Color.rgb(30, 38, 56)
-        c.drawRect(sx + 14f, platY - 38f, sx + kw - 14f, platY, p)
+        p.style = Paint.Style.FILL; p.color = Color.rgb(32, 46, 68)
+        c.drawRoundRect(sx + kw * 0.5f - 32f, winB - 34f, sx + kw * 0.5f + 32f, winB, 6f, 6f, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = Color.rgb(225, 242, 255)
+        c.drawRoundRect(winL, winT, winR, winB, 8f, 8f, p)
 
-        // Полосатый козырёк
-        val stripes = 8
-        val sw = (kw + 16f) / stripes
+        p.style = Paint.Style.FILL; p.color = Color.rgb(218, 226, 238)
+        c.drawRoundRect(sx + 8f, platY - 46f, sx + kw - 8f, platY - 37f, 4f, 4f, p)
+
+        val stripes = 7
+        val sw = (kw + 14f) / stripes
         for (i in 0 until stripes) {
-            p.color = if (i % 2 == 0) Color.rgb(232, 68, 62) else Color.rgb(250, 245, 232)
-            c.drawRect(sx - 8f + i * sw, platY - 142f, sx - 8f + (i + 1) * sw, platY - 120f, p)
+            p.color = if (i % 2 == 0) Color.rgb(58, 138, 218) else Color.rgb(245, 248, 255)
+            c.drawRect(sx - 7f + i * sw, platY - 142f, sx - 7f + (i + 1) * sw, platY - 122f, p)
+        }
+    }
+    fun drawCityBus(c: Canvas, p: Paint, bx: Float, groundY: Float, wheelAngle: Float, dark: Float) {
+        val bw = 270f
+        val bh = 98f
+        val topY = groundY - bh - 12f
+        val lit = dark > 0.25f
+
+        p.style = Paint.Style.FILL
+        p.color = Color.rgb(42, 132, 224)
+        c.drawRoundRect(bx, topY, bx + bw, topY + bh, 18f, 18f, p)
+        p.color = Color.rgb(245, 248, 255)
+        c.drawRect(bx + 4f, topY + 14f, bx + bw - 4f, topY + 52f, p)
+        p.color = Color.rgb(28, 78, 152)
+        c.drawRect(bx + 4f, topY + bh - 14f, bx + bw - 4f, topY + bh, p)
+
+        p.color = if (lit) Color.rgb(255, 224, 115) else Color.rgb(52, 74, 98)
+        c.drawRoundRect(bx + bw - 42f, topY + 14f, bx + bw - 8f, topY + 54f, 8f, 8f, p)
+        for (i in 0..3) {
+            val wx = bx + 16f + i * 50f
+            c.drawRoundRect(wx, topY + 16f, wx + 40f, topY + 48f, 6f, 6f, p)
+        }
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2.2f; p.color = Color.rgb(34, 46, 68)
+        c.drawRoundRect(bx + 72f, topY + 16f, bx + 104f, topY + bh - 4f, 4f, 4f, p)
+        c.drawRoundRect(bx + 172f, topY + 16f, bx + 204f, topY + bh - 4f, 4f, 4f, p)
+        c.drawRoundRect(bx, topY, bx + bw, topY + bh, 18f, 18f, p)
+
+        p.style = Paint.Style.FILL
+        p.color = Color.rgb(24, 28, 36)
+        c.drawRect(bx + bw - 84f, topY + 4f, bx + bw - 26f, topY + 14f, p)
+        p.color = Color.rgb(255, 195, 45); p.textAlign = Paint.Align.CENTER; p.textSize = 10f
+        c.drawText("М-6 ТЦ", bx + bw - 55f, topY + 12f, p)
+        p.color = Color.rgb(255, 248, 130)
+        c.drawCircle(bx + bw - 6f, topY + bh - 20f, 5f, p)
+
+        for (wx in floatArrayOf(bx + 54f, bx + bw - 56f)) {
+            p.style = Paint.Style.FILL; p.color = Color.rgb(32, 36, 44)
+            c.drawCircle(wx, groundY - 14f, 15f, p)
+            p.color = Color.rgb(175, 185, 198)
+            c.drawCircle(wx, groundY - 14f, 7f, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = Color.rgb(45, 52, 64)
+            c.drawLine(wx - cos(wheelAngle) * 11f, groundY - 14f - sin(wheelAngle) * 11f,
+                wx + cos(wheelAngle) * 11f, groundY - 14f + sin(wheelAngle) * 11f, p)
         }
     }
 
+    fun drawCityMallScene(c: Canvas, p: Paint, w: Float, groundY: Float, dark: Float) {
+        p.style = Paint.Style.FILL
+        p.color = if (dark > 0.4f) Color.rgb(38, 46, 62) else Color.rgb(118, 130, 148)
+        c.drawRect(w * 0.03f, groundY - 310f, w * 0.19f, groundY, p)
+        c.drawRect(w * 0.81f, groundY - 295f, w * 0.97f, groundY, p)
+
+        val ml = w * 0.20f; val mr = w * 0.80f; val mt = groundY - 255f
+        p.color = Color.rgb(56, 68, 92)
+        c.drawRoundRect(ml, mt, mr, groundY, 16f, 16f, p)
+        p.color = if (dark > 0.25f) Color.rgb(255, 224, 128) else Color.rgb(112, 198, 246)
+        c.drawRoundRect(ml + 24f, mt + 58f, mr - 24f, groundY - 16f, 12f, 12f, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(44, 56, 78)
+        for (i in 1..5) {
+            val vx = ml + 24f + i * ((mr - ml - 48f) / 6f)
+            c.drawLine(vx, mt + 58f, vx, groundY - 16f, p)
+        }
+        c.drawLine(ml + 24f, mt + 135f, mr - 24f, mt + 135f, p)
+
+        p.style = Paint.Style.FILL; p.color = Color.rgb(32, 42, 62)
+        c.drawRoundRect(w * 0.5f - 75f, groundY - 88f, w * 0.5f + 75f, groundY, 8f, 8f, p)
+
+        p.color = Color.rgb(24, 30, 46)
+        c.drawRoundRect(w * 0.5f - 185f, mt + 10f, w * 0.5f + 185f, mt + 48f, 10f, 10f, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(85, 215, 255)
+        c.drawRoundRect(w * 0.5f - 185f, mt + 10f, w * 0.5f + 185f, mt + 48f, 10f, 10f, p)
+        p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = 24f
+        c.drawText("ГОРОДСКОЙ ТЦ", w * 0.5f, mt + 37f, p)
+    }
+    fun drawTransitBackground(
+        c: Canvas, p: Paint, w: Float, platY: Float, dark: Float,
+        bgScroll: Float, fromSt: Int, toSt: Int, prog: Float
+    ) {
+        p.style = Paint.Style.FILL
+        val t = (prog / 100f).coerceIn(0f, 1f)
+        val isWater = (fromSt == 1 || toSt == 1)
+        val cityFactor = when {
+            fromSt == 5 && toSt == 5 -> 1f
+            toSt == 5 -> ((t - 0.55f) / 0.45f).coerceIn(0f, 1f)
+            fromSt == 5 -> (1f - t / 0.45f).coerceIn(0f, 1f)
+            toSt == 0 || toSt == 2 -> ((t - 0.7f) / 0.3f).coerceIn(0f, 1f) * 0.6f
+            else -> 0f
+        }
+        val forestFactor = when {
+            fromSt == 4 -> (1f - t * 1.4f).coerceIn(0f, 1f)
+            toSt == 4 -> ((t - 0.45f) / 0.55f).coerceIn(0f, 1f)
+            else -> 0.25f * (1f - cityFactor)
+        }
+
+        val hillCol = blend(Color.rgb(74, 148, 82), Color.rgb(88, 96, 112), cityFactor)
+        p.color = if (dark > 0.4f) blend(hillCol, Color.rgb(24, 34, 48), 0.55f) else hillCol
+        val hStep = 360f
+        var hx = -((bgScroll * 0.18f) % hStep) - hStep
+        while (hx < w + hStep) {
+            c.drawArc(hx - 140f, platY - 95f, hx + 260f, platY + 75f, 180f, 180f, true, p)
+            hx += hStep
+        }
+
+        if (forestFactor > 0.05f) {
+            val tStep = (135f / forestFactor.coerceAtLeast(0.25f)).coerceAtMost(380f)
+            var tx = -((bgScroll * 0.45f) % tStep) - tStep
+            while (tx < w + tStep) {
+                p.color = Color.rgb(86, 58, 40)
+                c.drawRect(tx - 5f, platY - 82f, tx + 5f, platY, p)
+                p.color = if (dark > 0.4f) Color.rgb(24, 68, 38) else Color.rgb(38, 124, 58)
+                val tree = Path().apply {
+                    moveTo(tx, platY - 175f)
+                    lineTo(tx - 36f, platY - 68f)
+                    lineTo(tx + 36f, platY - 68f)
+                    close()
+                }
+                c.drawPath(tree, p)
+                tx += tStep
+            }
+        }
+
+        if (cityFactor > 0.05f) {
+            val bStep = 260f
+            var bx = -((bgScroll * 0.35f) % bStep) - bStep
+            var bi = 0
+            while (bx < w + bStep) {
+                val bh = (130f + ((bi * 53) % 110)) * cityFactor
+                p.color = if (dark > 0.4f) Color.rgb(38, 46, 62) else Color.rgb(112, 124, 144)
+                c.drawRect(bx, platY - bh, bx + 115f, platY, p)
+                if (dark > 0.25f && bh > 70f) {
+                    p.color = Color.rgb(255, 220, 110)
+                    c.drawRect(bx + 22f, platY - bh + 20f, bx + 42f, platY - bh + 38f, p)
+                    c.drawRect(bx + 68f, platY - bh + 48f, bx + 88f, platY - bh + 66f, p)
+                }
+                bx += bStep
+                bi++
+            }
+        }
+
+        val (bgTop, bgBot) = when {
+            isWater -> Color.rgb(34, 112, 182) to Color.rgb(24, 78, 142)
+            cityFactor > 0.5f -> Color.rgb(82, 88, 100) to Color.rgb(56, 60, 72)
+            else -> Color.rgb(66, 134, 68) to Color.rgb(46, 94, 48)
+        }
+        p.color = bgTop; c.drawRect(0f, platY + 18f, w, platY + 42f, p)
+        p.color = bgBot; c.drawRect(0f, platY + 42f, w, platY + 260f, p)
+    }
     fun drawStation(c: Canvas, p: Paint, idx: Int, w: Float, platY: Float, dark: Float) {
         p.style = Paint.Style.FILL
         when (idx) {
@@ -526,14 +673,12 @@ object TrainRenderer {
                 p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = 18f
                 c.drawText("УКРЫТИЕ", w * 0.85f, platY - 28f, p)
             }
-
             else -> {
                 val buildings = listOf(
                     floatArrayOf(w * 0.04f, platY - 295f, w * 0.21f, Color.rgb(168, 152, 136).toFloat()),
                     floatArrayOf(w * 0.19f, platY - 335f, w * 0.37f, Color.rgb(118, 132, 152).toFloat()),
                     floatArrayOf(w * 0.36f, platY - 260f, w * 0.55f, Color.rgb(186, 138, 114).toFloat()),
-                    floatArrayOf(w * 0.54f, platY - 315f, w * 0.74f, Color.rgb(104, 118, 138).toFloat()),
-                    floatArrayOf(w * 0.73f, platY - 245f, w * 0.93f, Color.rgb(154, 148, 142).toFloat())
+                    floatArrayOf(w * 0.54f, platY - 315f, w * 0.74f, Color.rgb(104, 118, 138).toFloat())
                 )
                 for ((bi, b) in buildings.withIndex()) {
                     val bx1 = b[0]; val by1 = b[1]; val bx2 = b[2]; val bCol = b[3].toInt()
@@ -563,15 +708,7 @@ object TrainRenderer {
                         }
                     }
                 }
-                for (lx in floatArrayOf(w * 0.14f, w * 0.48f, w * 0.84f)) {
-                    p.style = Paint.Style.FILL
-                    p.color = Color.rgb(45, 50, 60)
-                    c.drawRect(lx - 3f, platY - 125f, lx + 3f, platY, p)
-                    c.drawRect(lx - 14f, platY - 128f, lx + 14f, platY - 123f, p)
-                    p.color = if (dark > 0.25f) Color.rgb(255, 240, 150) else Color.rgb(210, 220, 230)
-                    c.drawCircle(lx - 12f, platY - 121f, 4.5f, p)
-                    c.drawCircle(lx + 12f, platY - 121f, 4.5f, p)
-                }
+                drawCityBus(c, p, w * 0.75f, platY, 0f, dark)
             }
         }
     }
@@ -595,20 +732,16 @@ object TrainRenderer {
         }
     }
 
-    // Полицейский в форме с фуражкой (без мигалки на голове!)
     fun drawGuard(c: Canvas, p: Paint, g: Guard, platY: Float, dark: Float, sirenPhase: Float = 0f) {
         p.style = Paint.Style.FILL
         if (g.isPolice) {
-            // Тёмно-синий китель и брюки с красным кантом
             p.color = if (g.stun > 0f) Color.GRAY else Color.rgb(22, 42, 118)
             c.drawRect(g.x - 16f, platY - 74f, g.x + 16f, platY - 22f, p)
             p.color = Color.rgb(215, 45, 45)
             c.drawRect(g.x - 16f, platY - 46f, g.x + 16f, platY - 43f, p)
-            // Белая рубашка и погоны
             p.color = Color.WHITE
             c.drawRect(g.x - 5f, platY - 74f, g.x + 5f, platY - 64f, p)
             p.color = Color.rgb(235, 195, 165); c.drawCircle(g.x, platY - 86f, 13f, p)
-            // Полицейская фуражка с кокардой и козырьком (без мигалки)
             p.color = Color.rgb(18, 34, 96)
             c.drawRect(g.x - 18f, platY - 101f, g.x + 18f, platY - 94f, p)
             p.color = Color.rgb(215, 45, 45)
@@ -640,4 +773,3 @@ object TrainRenderer {
         }
     }
 }
-
