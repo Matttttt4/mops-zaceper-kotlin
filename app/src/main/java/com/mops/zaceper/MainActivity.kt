@@ -190,7 +190,7 @@ class GameView(context: Context) : View(context) {
         val joyR = 62f
         if (!joyActive) { joyStickX = joyCx; joyStickY = joyCy }
 
-        timeOfDay = (timeOfDay + dt * 0.012f) % 1f
+        timeOfDay = (timeOfDay + dt * 0.014f) % 1f
         val dark = TrainRenderer.drawSky(canvas, p, timeOfDay, w, h)
         if (bannerTimer > 0f) bannerTimer -= dt
         if (wantedCooldown > 0f) wantedCooldown -= dt
@@ -200,7 +200,7 @@ class GameView(context: Context) : View(context) {
         if (!hasBat || wanted == 0) policeAlert = false
         if (wanted == 0) cityStarLock = false
 
-        if (policeAlert && hasBat && state == "PLAYING") {
+        if (policeAlert && hasBat && state == "PLAYING" && stationIdx != 4) {
             sirenPhase += dt
             sirenTick += dt
             if (sirenTick >= 0.42f) {
@@ -216,6 +216,7 @@ class GameView(context: Context) : View(context) {
         when (state) {
             "MENU" -> {
                 TrainRenderer.drawStation(canvas, p, 0, w, platY, dark)
+                p.style = Paint.Style.FILL
                 p.color = Color.rgb(60, 72, 82); canvas.drawRect(0f, platY, w, h, p)
                 p.color = Color.LTGRAY; canvas.drawRect(0f, railY, w, railY + 6f, p)
 
@@ -227,7 +228,7 @@ class GameView(context: Context) : View(context) {
                 val ng = Guard(w * 0.48f + sin(now / 1e9f) * 90f, if (cos(now / 1e9f) >= 0f) 1f else -1f)
                 TrainRenderer.drawGuard(canvas, p, ng, platY, dark, 0f)
 
-                p.color = Color.argb(185, 16, 20, 34)
+                p.style = Paint.Style.FILL; p.color = Color.argb(185, 16, 20, 34)
                 canvas.drawRoundRect(w * 0.5f - 290f, 22f, w * 0.5f + 290f, 102f, 18f, 18f, p)
                 p.style = Paint.Style.STROKE; p.color = Color.rgb(255, 215, 65); p.strokeWidth = 4f
                 canvas.drawRoundRect(w * 0.5f - 290f, 22f, w * 0.5f + 290f, 102f, 18f, 18f, p)
@@ -236,27 +237,31 @@ class GameView(context: Context) : View(context) {
                 p.color = Color.rgb(255, 215, 65)
                 canvas.drawText("МОПС ЗАЦЕПЕР", w * 0.5f, 80f, p)
 
-                p.textSize = 34f
-                p.color = Color.rgb(42, 182, 84)
-                canvas.drawRoundRect(46f, h * 0.34f, 380f, h * 0.34f + 70f, 16f, 16f, p)
-                p.style = Paint.Style.STROKE; p.color = Color.WHITE; p.strokeWidth = 3f
-                canvas.drawRoundRect(46f, h * 0.34f, 380f, h * 0.34f + 70f, 16f, 16f, p)
-                p.style = Paint.Style.FILL; p.color = Color.WHITE
-                canvas.drawText("ИГРАТЬ", 173f, h * 0.34f + 51f, p)
+                val btnL = 46f; val btnR = 380f; val btnCx = (btnL + btnR) * 0.5f
+                val b1T = h * 0.34f; val b1B = b1T + 70f
+                val b2T = b1T + 86f; val b2B = b2T + 70f
 
-                p.color = Color.rgb(198, 52, 56)
-                canvas.drawRoundRect(46f, h * 0.34f + 80f, 380f, h * 0.34f + 150f, 16f, 16f, p)
+                p.textSize = 32f
+                p.style = Paint.Style.FILL; p.color = Color.rgb(42, 182, 84)
+                canvas.drawRoundRect(btnL, b1T, btnR, b1B, 16f, 16f, p)
                 p.style = Paint.Style.STROKE; p.color = Color.WHITE; p.strokeWidth = 3f
-                canvas.drawRoundRect(46f, h * 0.34f + 80f, 380f, h * 0.34f + 150f, 16f, 16f, p)
+                canvas.drawRoundRect(btnL, b1T, btnR, b1B, 16f, 16f, p)
                 p.style = Paint.Style.FILL; p.color = Color.WHITE
-                canvas.drawText("ВЫЙТИ", 173f, h * 0.34f + 149f, p)
+                canvas.drawText("ИГРАТЬ", btnCx, b1T + 46f, p)
 
-                if (hitRect(46f, h * 0.34f, 380f, h * 0.34f + 70f)) {
+                p.style = Paint.Style.FILL; p.color = Color.rgb(198, 52, 56)
+                canvas.drawRoundRect(btnL, b2T, btnR, b2B, 16f, 16f, p)
+                p.style = Paint.Style.STROKE; p.color = Color.WHITE; p.strokeWidth = 3f
+                canvas.drawRoundRect(btnL, b2T, btnR, b2B, 16f, 16f, p)
+                p.style = Paint.Style.FILL; p.color = Color.WHITE
+                canvas.drawText("ВЫЙТИ", btnCx, b2T + 46f, p)
+
+                if (hitRect(btnL, b1T, btnR, b1B)) {
                     SoundFX.horn()
                     px = 220f; py = platY; gripped = null; trainX = -trainLen - 120f; trainPhase = "ARRIVING"
                     state = "PLAYING"
                 }
-                if (hitRect(46f, h * 0.34f + 80f, 380f, h * 0.34f + 150f)) {
+                if (hitRect(btnL, b2T, btnR, b2B)) {
                     (context as? Activity)?.finish()
                 }
             }
@@ -264,17 +269,22 @@ class GameView(context: Context) : View(context) {
                 val onStation = (trainPhase != "TRANSIT")
                 val totalSt = stationNames.size
                 val nextSt = if (trainDir > 0f) (stationIdx + 1) % totalSt else (stationIdx + totalSt - 1) % totalSt
+                p.style = Paint.Style.FILL
                 if (onStation) {
                     TrainRenderer.drawStation(canvas, p, stationIdx, w, platY, dark)
                     TrainRenderer.drawScheduleBoard(canvas, p, w * 0.42f, platY - 112f, trainKind, trainDir, trainPhase, stopTimer, stationNames[nextSt])
-                    p.color = Color.rgb(72, 76, 86); canvas.drawRect(0f, platY, w, h, p)
+                    p.style = Paint.Style.FILL; p.color = Color.rgb(72, 76, 86); canvas.drawRect(0f, platY, w, h, p)
                 } else {
-                    p.color = if (stationIdx == 1) Color.rgb(34, 112, 182) else Color.rgb(64, 118, 68)
-                    canvas.drawRect(0f, platY + 40f, w, platY + 18f, p)
-                    p.color = if (stationIdx == 1) Color.rgb(34, 88, 152) else Color.rgb(44, 82, 48)
-                    canvas.drawRect(0f, platY + 18f, w, h, p)
+                    val (bgTop, bgBot) = when {
+                        stationIdx == 1 || nextSt == 1 -> Color.rgb(34, 112, 182) to Color.rgb(24, 78, 142)
+                        stationIdx == 5 || nextSt == 5 -> Color.rgb(78, 84, 96) to Color.rgb(52, 56, 66)
+                        else -> Color.rgb(64, 118, 68) to Color.rgb(44, 82, 48)
+                    }
+                    p.color = bgTop; canvas.drawRect(0f, platY + 18f, w, platY + 42f, p)
+                    p.color = bgBot; canvas.drawRect(0f, platY + 42f, w, h, p)
                 }
 
+                p.style = Paint.Style.FILL
                 p.color = Color.rgb(42, 46, 56); canvas.drawRect(0f, railY, w, railY + 14f, p)
                 p.color = Color.LTGRAY; canvas.drawRect(0f, railY - 2f, w, railY + 3f, p)
 
@@ -363,7 +373,7 @@ class GameView(context: Context) : View(context) {
 
                         if (travelProg >= 100f) {
                             SoundFX.horn(); travelProg = 0f; stationIdx = nextSt; depotCoinActive = true; tbCalledByCitizen = false
-                            val polOnStation = (policeAlert && hasBat)
+                            val polOnStation = (policeAlert && hasBat && stationIdx != 4)
                             val gCount = if (polOnStation) 2 else when (stationIdx) { 2, 3, 4 -> 2; 0, 5 -> 1; else -> 1 + wanted / 2 }
                             guards = MutableList(gCount) { i ->
                                 Guard(420f + i * 190f, if (i % 2 == 0) -1f else 1f, isPolice = polOnStation)
@@ -435,6 +445,7 @@ class GameView(context: Context) : View(context) {
                     }
                 }
 
+                p.style = Paint.Style.FILL
                 p.color = Color.argb(55, 255, 255, 255); canvas.drawCircle(joyCx, joyCy, joyR, p)
                 p.color = Color.argb(175, 255, 255, 255); canvas.drawCircle(joyStickX, joyStickY, 30f, p)
                 val jumpL = w - 120f; val jumpT = h - 135f
@@ -443,34 +454,44 @@ class GameView(context: Context) : View(context) {
                 val cofL = w - 498f; val cofT = h - 125f
                 val batL = w - 618f; val batT = h - 125f
 
-                p.color = Color.argb(225, 45, 165, 235); canvas.drawCircle(jumpL + 46f, jumpT + 44f, 44f, p)
-                p.color = Color.WHITE
+                p.style = Paint.Style.FILL; p.color = Color.argb(85, 45, 165, 235)
+                canvas.drawCircle(jumpL + 46f, jumpT + 44f, 44f, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(65, 185, 255)
+                canvas.drawCircle(jumpL + 46f, jumpT + 44f, 44f, p)
                 val arr = Path().apply { moveTo(jumpL + 46f, jumpT + 22f); lineTo(jumpL + 26f, jumpT + 50f); lineTo(jumpL + 66f, jumpT + 50f); close() }
                 canvas.drawPath(arr, p)
 
                 val canShop = onStation && (
                     (stationIdx == 0 && px in w * 0.68f..w * 0.92f) ||
-                    (stationIdx == 2 && px in w * 0.66f..w * 0.92f) ||
-                    (stationIdx != 0 && stationIdx != 2 && px in w * 0.72f..w * 0.94f)
+                    (stationIdx == 2 && px in w * 0.66f..w * 0.92f)
                 )
                 val gLabel = when { canShop -> if (stationIdx == 2) "ТЦ" else "ЛАРЕК"; gripped != null -> "СЛЕЗТЬ"; else -> "ЗАЦЕП" }
-                p.color = Color.argb(235, 235, 165, 42); canvas.drawRoundRect(gripL, gripT, gripL + 112f, gripT + 80f, 18f, 18f, p)
-                p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = 22f
+                p.style = Paint.Style.FILL; p.color = Color.argb(85, 235, 165, 42)
+                canvas.drawRoundRect(gripL, gripT, gripL + 112f, gripT + 80f, 18f, 18f, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(245, 180, 50)
+                canvas.drawRoundRect(gripL, gripT, gripL + 112f, gripT + 80f, 18f, 18f, p)
+                p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = 22f
                 canvas.drawText(gLabel, gripL + 56f, gripT + 48f, p)
 
                 if (gripped != null) {
                     val altLabel = if (gripped == GripSpot.ROOF) "ГАРМОШКА" else "КРЫША"
-                    p.color = Color.argb(235, 58, 130, 215); canvas.drawRoundRect(runL, runT, runL + 118f, runT + 80f, 18f, 18f, p)
-                    p.color = Color.WHITE; p.textSize = 18f
+                    p.style = Paint.Style.FILL; p.color = Color.argb(85, 58, 130, 215)
+                    canvas.drawRoundRect(runL, runT, runL + 118f, runT + 80f, 18f, 18f, p)
+                    p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(80, 155, 240)
+                    canvas.drawRoundRect(runL, runT, runL + 118f, runT + 80f, 18f, 18f, p)
+                    p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textSize = 18f
                     canvas.drawText(altLabel, runL + 59f, runT + 48f, p)
                 } else {
-                    p.color = when {
-                        sprintExhausted -> Color.argb(210, 110, 115, 125)
-                        isSprinting -> Color.argb(245, 255, 165, 40)
-                        else -> Color.argb(225, 45, 195, 105)
+                    val runCol = when {
+                        sprintExhausted -> Color.rgb(140, 145, 155)
+                        isSprinting -> Color.rgb(255, 175, 45)
+                        else -> Color.rgb(55, 215, 115)
                     }
+                    p.style = Paint.Style.FILL; p.color = Color.argb(85, Color.red(runCol), Color.green(runCol), Color.blue(runCol))
                     canvas.drawRoundRect(runL, runT, runL + 118f, runT + 80f, 18f, 18f, p)
-                    p.color = Color.WHITE; p.textSize = 21f
+                    p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = runCol
+                    canvas.drawRoundRect(runL, runT, runL + 118f, runT + 80f, 18f, 18f, p)
+                    p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textSize = 21f
                     canvas.drawText(if (sprintExhausted) "УСТАЛ" else "БЕГ", runL + 59f, runT + 42f, p)
                     p.color = Color.argb(120, 0, 0, 0); canvas.drawRect(runL + 12f, runT + 50f, runL + 106f, runT + 60f, p)
                     p.color = if (sprintExhausted) Color.rgb(255, 95, 95) else Color.rgb(255, 235, 90)
@@ -478,8 +499,11 @@ class GameView(context: Context) : View(context) {
                 }
 
                 if (coffeeCount > 0) {
-                    p.color = Color.argb(235, 128, 78, 46); canvas.drawRoundRect(cofL, cofT, cofL + 108f, cofT + 80f, 18f, 18f, p)
-                    p.color = Color.WHITE; p.textSize = 19f
+                    p.style = Paint.Style.FILL; p.color = Color.argb(85, 145, 92, 56)
+                    canvas.drawRoundRect(cofL, cofT, cofL + 108f, cofT + 80f, 18f, 18f, p)
+                    p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(185, 120, 75)
+                    canvas.drawRoundRect(cofL, cofT, cofL + 108f, cofT + 80f, 18f, 18f, p)
+                    p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textSize = 19f
                     canvas.drawText("КОФЕ ($coffeeCount)", cofL + 54f, cofT + 48f, p)
                     if (hitRect(cofL, cofT, cofL + 108f, cofT + 80f)) {
                         SoundFX.coin(); coffeeCount--; stamina = 1f; sprintExhausted = false; saveProgress()
@@ -488,8 +512,11 @@ class GameView(context: Context) : View(context) {
                 }
 
                 if (hasBat) {
-                    p.color = Color.argb(235, 195, 58, 58); canvas.drawRoundRect(batL, batT, batL + 108f, batT + 80f, 18f, 18f, p)
-                    p.color = Color.WHITE; p.textSize = 21f
+                    p.style = Paint.Style.FILL; p.color = Color.argb(85, 215, 65, 65)
+                    canvas.drawRoundRect(batL, batT, batL + 108f, batT + 80f, 18f, 18f, p)
+                    p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(235, 75, 75)
+                    canvas.drawRoundRect(batL, batT, batL + 108f, batT + 80f, 18f, 18f, p)
+                    p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textSize = 21f
                     canvas.drawText("БИТА", batL + 54f, batT + 48f, p)
                 }
                 if (gripped == null && hitRect(runL, runT, runL + 118f, runT + 80f) && !sprintExhausted) isSprinting = true
@@ -552,7 +579,7 @@ class GameView(context: Context) : View(context) {
                         }
                     }
 
-                    if (hasBat && hitRect(batL, batT, batL + 108f, batT + 80f)) {
+                    if (hasBat && gripped == null && hitRect(batL, batT, batL + 108f, batT + 80f)) {
                         for (g in guards) {
                             if (abs(g.x - px) < 95f && g.stun <= 0f) {
                                 val roll = Random.nextFloat()
@@ -587,14 +614,20 @@ class GameView(context: Context) : View(context) {
                     if (onStation || emergencyStopped) {
                         TrainRenderer.drawGuard(canvas, p, g, platY, dark, sirenPhase)
                         if (g.stun > 0f) { g.stun -= dt; continue }
-                        if (tbCalledByCitizen && gripped == null) g.alertedByCitizen = true
-                        val sees = (abs(g.x - px) < (if (g.isPolice) 240f else 175f) && (gripped == null || wanted > 0)) || g.alertedByCitizen
+                        if (gripped != null) {
+                            g.spotTimer = 0f
+                            g.x += g.dir * 55f * dt
+                            if (g.x < 100f || g.x > w - 100f) g.dir *= -1f
+                            continue
+                        }
+                        if (tbCalledByCitizen) g.alertedByCitizen = true
+                        val sees = (abs(g.x - px) < (if (g.isPolice) 240f else 175f)) || g.alertedByCitizen
                         if (sees) {
                             g.dir = sign(px - g.x).let { if (it == 0f) 1f else it }
                             val chaseSpd = if (g.isPolice) 195f else 155f
                             g.x += g.dir * chaseSpd * dt; g.spotTimer += dt
-                            if (gripped == null && wanted == 0 && g.spotTimer > 1.0f) { SoundFX.siren(); wanted = 1; wantedCooldown = 4f }
-                            if ((gripped == null || g.alertedByCitizen) && escapeInvuln <= 0f && abs(g.x - px) < 34f && !grabbed) {
+                            if (wanted == 0 && g.spotTimer > 1.0f) { SoundFX.siren(); wanted = 1; wantedCooldown = 4f }
+                            if (escapeInvuln <= 0f && abs(g.x - px) < 34f && !grabbed) {
                                 SoundFX.siren(); grabbed = true; escapeProg = 0.25f; grabTimer = 3.0f
                             }
                         } else {
@@ -606,6 +639,7 @@ class GameView(context: Context) : View(context) {
                 if (grabbed) {
                     grabTimer -= dt
                     val el = w * 0.5f - 160f; val et = h * 0.40f
+                    p.style = Paint.Style.FILL
                     p.color = Color.rgb(220, 38, 46); canvas.drawRoundRect(el, et, el + 320f, et + 92f, 16f, 16f, p)
                     p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = 32f
                     canvas.drawText("ВЫРВАТЬСЯ!", w * 0.5f, et + 48f, p)
@@ -628,11 +662,16 @@ class GameView(context: Context) : View(context) {
                     if (grabbed && grabTimer <= 0f) {
                         SoundFX.hit(); grabbed = false
                         val st = max(1, wanted); jailMax = min(20f, st * 5f); jailTimer = jailMax
-                        if (st >= 4 && hasBat) {
+                        if (st >= 4) {
                             val lost = coins / 2; coins -= lost
+                            val hadBat = hasBat
                             hasBat = false
                             policeAlert = false
-                            jailReport = "ПОЛИЦИЯ (4 ЗВ.): БИТА ИЗЪЯТА И -$lost МОНЕТ"
+                            jailReport = if (hadBat) {
+                                "4 ЗВЕЗДЫ: ИЗЪЯТА БИТА И -50% МОНЕТ (-$lost)"
+                            } else {
+                                "4 ЗВЕЗДЫ: КОНФИСКОВАНО -50% МОНЕТ (-$lost)"
+                            }
                         } else {
                             val fine = min(coins, st * 25); coins -= fine; jailReport = "РОЗЫСК $st ЗВ. ШТРАФ -$fine МОНЕТ"
                         }
@@ -644,6 +683,7 @@ class GameView(context: Context) : View(context) {
 
                 TrainRenderer.drawPug(canvas, p, px, py - 12f, facing, if (gripped != null) trainKind.speed else abs(vx), scarfWave, grabbed)
 
+                p.style = Paint.Style.FILL
                 p.color = Color.argb(215, 16, 20, 32); canvas.drawRoundRect(14f, 12f, w - 14f, 62f, 12f, 12f, p)
                 p.textAlign = Paint.Align.LEFT; p.textSize = 24f; p.color = Color.rgb(255, 215, 0)
                 canvas.drawText("МОНЕТЫ: $coins", 28f, 45f, p)
@@ -664,6 +704,7 @@ class GameView(context: Context) : View(context) {
             }
 
             "SHOP" -> {
+                p.style = Paint.Style.FILL
                 p.color = Color.argb(245, 14, 18, 28); canvas.drawRect(0f, 0f, w, h, p)
                 p.textAlign = Paint.Align.LEFT; p.textSize = 32f; p.color = Color.rgb(255, 215, 0)
                 canvas.drawText(if (stationIdx == 2) "ПОДПОЛЬНЫЙ МАГАЗИН (СТ. 3)" else "ВОКЗАЛЬНЫЙ ЛАРЕК", 40f, 54f, p)
@@ -723,6 +764,7 @@ class GameView(context: Context) : View(context) {
 
             "JAIL" -> {
                 jailTimer = max(0f, jailTimer - dt)
+                p.style = Paint.Style.FILL
                 p.color = Color.rgb(42, 46, 56); canvas.drawRect(0f, 0f, w, h, p)
                 p.color = Color.rgb(28, 32, 40); canvas.drawRect(0f, h * 0.62f, w, h, p)
 
@@ -750,16 +792,15 @@ class GameView(context: Context) : View(context) {
                     p.color = Color.DKGRAY; canvas.drawRoundRect(ol, ot, ol + 340f, ot + 64f, 14f, 14f, p)
                     p.color = Color.LTGRAY; p.textSize = 24f; canvas.drawText("ОСТАЛОСЬ: ${"%.1f".format(jailTimer)} СЕК", w * 0.5f, ot + 42f, p)
                 } else {
-                    p.color = Color.rgb(46, 178, 82); canvas.drawRoundRect(ol, ot, ol + 340f, ot + 64f, 14f, 14f, p)
-                    p.color = Color.WHITE; p.textSize = 24f; canvas.drawText("ВЫЙТИ НА ВОКЗАЛ", w * 0.5f, ot + 42f, p)
-                    if (hitRect(ol, ot, ol + 340f, ot + 64f)) {
-                        px = 220f; py = platY; guards = mutableListOf(Guard(840f, -1f)); state = "PLAYING"
-                    }
-                }
-            }
-        }
-
-        canvas.restore()
+p.color = Color.rgb(46, 178, 82); canvas.drawRoundRect(ol, ot, ol + 340f, ot + 64f, 14f, 14f, p)
+p.color = Color.WHITE; p.textSize = 24f; canvas.drawText("ВЫЙТИ НА ВОКЗАЛ", w * 0.5f, ot + 42f, p)
+if (hitRect(ol, ot, ol + 340f, ot + 64f)) {
+px = 220f; py = platY; guards = mutableListOf(Guard(840f, -1f)); state = "PLAYING"
+}
+}
+}
+}
+canvas.restore()
 synchronized(taps) { taps.clear() }
 invalidate()
 }
