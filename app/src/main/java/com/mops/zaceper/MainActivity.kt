@@ -27,7 +27,7 @@ class GameView(context: Context) : View(context) {
 
     private var state = "MENU"
     private var timeOfDay = 0.48f
-    private var stationIdx = 0
+    private var stationIdx = prefs.getInt("stationIdx", 0)
     private val stationNames = arrayOf(
         "1. ЦЕНТРАЛЬНЫЙ ВОКЗАЛ",
         "2. РЕЧНОЙ МОСТ",
@@ -40,6 +40,12 @@ class GameView(context: Context) : View(context) {
     private var trainPhase = "ARRIVING"
     private var currentSpeedKmh = 60
     private var bgScroll = 0f
+    private var stationSlide = 0f
+    private var prevStationIdx = 0
+
+    private var busTripGoingToMall = true
+    private var busTripProg = 0f
+    private var busWheelAngle = 0f
 
     private var jailTimer = 0f
     private var jailMax = 5f
@@ -72,17 +78,33 @@ class GameView(context: Context) : View(context) {
     private var hasSneakers = prefs.getBoolean("hasSneakers", false)
     private var hasBat = prefs.getBoolean("hasBat", false)
     private var hasCamera = prefs.getBoolean("hasCamera", false)
+    private var hasVest = prefs.getBoolean("hasVest", false)
     private var coffeeCount = prefs.getInt("coffeeCount", 1)
     private var sandwichTimer = 0f
     private var cameraTick = 0f
 
+    private var devBackupState = "PLAYING"
+    private var devBackupCoins = 120
+    private var devBackupStation = 0
+    private var devBackupWanted = 0
+    private var devBackupTrain = TrainKind.SAPSAN
+    private var devBackupGloves = false
+    private var devBackupSneakers = false
+    private var devBackupBat = false
+    private var devBackupCamera = false
+    private var devBackupVest = false
+    private var devBackupCoffee = 1
+
     private fun saveProgress() {
+        if (state == "DEV") return
         prefs.edit()
             .putInt("coins", coins)
+            .putInt("stationIdx", stationIdx)
             .putBoolean("hasGloves", hasGloves)
             .putBoolean("hasSneakers", hasSneakers)
             .putBoolean("hasBat", hasBat)
             .putBoolean("hasCamera", hasCamera)
+            .putBoolean("hasVest", hasVest)
             .putInt("coffeeCount", coffeeCount)
             .apply()
     }
@@ -103,7 +125,6 @@ class GameView(context: Context) : View(context) {
     private var trainLen = 960f
     private var trainH = 90f
     private var stopTimer = 0f
-    private var emergencyStopped = false
     private var travelProg = 0f
 
     private var guards = mutableListOf(Guard(840f, -1f))
@@ -116,6 +137,53 @@ class GameView(context: Context) : View(context) {
     private var joyStickX = 115f
     private var joyStickY = 0f
     private var taps = mutableListOf<PointF>()
+
+    private fun spawnStationGuards(idx: Int, polOnStation: Boolean) {
+        if (idx == 4) {
+            guards = mutableListOf()
+            return
+        }
+        val gCount = if (polOnStation) 2 else if (idx == 2) 2 else 1
+        guards = MutableList(gCount) { i ->
+            Guard(420f + i * 210f, if (i % 2 == 0) -1f else 1f, isPolice = polOnStation)
+        }
+    }
+
+    private fun openDevMenu() {
+        devBackupState = state
+        devBackupCoins = coins
+        devBackupStation = stationIdx
+        devBackupWanted = wanted
+        devBackupTrain = trainKind
+        devBackupGloves = hasGloves
+        devBackupSneakers = hasSneakers
+        devBackupBat = hasBat
+        devBackupCamera = hasCamera
+        devBackupVest = hasVest
+        devBackupCoffee = coffeeCount
+        state = "DEV"
+    }
+
+    private fun closeDevMenuAndReset() {
+        coins = devBackupCoins
+        stationIdx = devBackupStation
+        wanted = devBackupWanted
+        trainKind = devBackupTrain
+        hasGloves = devBackupGloves
+        hasSneakers = devBackupSneakers
+        hasBat = devBackupBat
+        hasCamera = devBackupCamera
+        hasVest = devBackupVest
+        coffeeCount = devBackupCoffee
+        policeAlert = false
+        policeStationsLeft = 0
+        gripped = null
+        grabbed = false
+        trainPhase = "ARRIVING"
+        trainX = -trainLen - 120f
+        spawnStationGuards(stationIdx, false)
+        state = devBackupState
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (width == 0 || height == 0) return true
@@ -223,12 +291,42 @@ class GameView(context: Context) : View(context) {
                 TrainRenderer.drawStation(canvas, p, 0, w, platY, dark)
                 p.style = Paint.Style.FILL
                 p.color = Color.rgb(60, 72, 82); canvas.drawRect(0f, platY, w, h, p)
-                p.color = Color.LTGRAY; canvas.drawRect(0f, railY, w, railY + 6f, p)
 
-                trainX = 460f + dt
-                wheelAngle += 18f * dt
-                if (trainX > w + 150f) trainX = -trainLen - 150f
-                TrainRenderer.drawTrain(canvas, p, trainKind, trainX, trainLen, trainH, railY, dark, bgScroll, wheelAngle, 1f)
+                p.color = Color.rgb(46, 48, 56); canvas.drawRect(0f, railY, w, railY + 14f, p)
+                p.color = Color.rgb(88, 66, 48)
+                var mxSleeper = 8f
+                while (mxSleeper < w) {
+                    canvas.drawRect(mxSleeper, railY + 2f, mxSleeper + 16f, railY + 11f, p)
+                    mxSleeper += 34f
+                }
+                p.color = Color.LTGRAY; canvas.drawRect(0f, railY - 2f, w, railY + 3f, p)
+
+                val menuCenter = w * 0.5f - trainLen * 0.5f
+                when (trainPhase) {
+                    "ARRIVING" -> {
+                        val spd = (abs(menuCenter - trainX) * 1.1f).coerceIn(95f, 380f)
+                        trainX += trainDir * spd * dt
+                        wheelAngle += trainDir * (spd / 25f) * dt
+                        if ((trainDir > 0f && trainX >= menuCenter) || (trainDir < 0f && trainX <= menuCenter)) {
+                            trainX = menuCenter; trainPhase = "STOPPED"; stopTimer = 4.5f
+                        }
+                    }
+                    "STOPPED" -> {
+                        stopTimer -= dt
+                        if (stopTimer <= 0f) trainPhase = "DEPARTING"
+                    }
+                    else -> {
+                        val spd = (95f + abs(trainX - menuCenter) * 0.65f).coerceAtMost(420f)
+                        trainX += trainDir * spd * dt
+                        wheelAngle += trainDir * (spd / 25f) * dt
+                        if ((trainDir > 0f && trainX > w + 160f) || (trainDir < 0f && trainX < -trainLen - 160f)) {
+                            trainDir = if (Random.nextBoolean()) 1f else -1f
+                            trainX = if (trainDir > 0f) -trainLen - 150f else w + 150f
+                            trainPhase = "ARRIVING"
+                        }
+                    }
+                }
+                TrainRenderer.drawTrain(canvas, p, TrainKind.SAPSAN, trainX, trainLen, trainH, railY, dark, 0f, wheelAngle, trainDir)
 
                 val ng = Guard(w * 0.48f + sin(now / 1e9f) * 90f, if (cos(now / 1e9f) >= 0f) 1f else -1f)
                 TrainRenderer.drawGuard(canvas, p, ng, platY, dark, 0f)
@@ -261,50 +359,64 @@ class GameView(context: Context) : View(context) {
                 p.style = Paint.Style.FILL; p.color = Color.WHITE
                 canvas.drawText("ВЫЙТИ", btnCx, b2T + 46f, p)
 
+                if (hitRect(0f, 0f, 120f, 120f)) openDevMenu()
                 if (hitRect(btnL, b1T, btnR, b1B)) {
                     SoundFX.horn()
                     px = 220f; py = platY; gripped = null; trainX = -trainLen - 120f; trainPhase = "ARRIVING"
+                    spawnStationGuards(stationIdx, false)
                     state = "PLAYING"
                 }
-                if (hitRect(btnL, b2T, btnR, b2B)) {
-                    (context as? Activity)?.finish()
-                }
+                if (hitRect(btnL, b2T, btnR, b2B)) (context as? Activity)?.finish()
             }
             "PLAYING" -> {
                 val onStation = (trainPhase != "TRANSIT")
                 val totalSt = stationNames.size
                 val nextSt = if (trainDir > 0f) (stationIdx + 1) % totalSt else (stationIdx + totalSt - 1) % totalSt
+                val centerTrainX = w * 0.5f - trainLen * 0.5f
+
                 p.style = Paint.Style.FILL
                 if (onStation) {
+                    canvas.save()
+                    canvas.translate(stationSlide, 0f)
                     TrainRenderer.drawStation(canvas, p, stationIdx, w, platY, dark)
                     TrainRenderer.drawScheduleBoard(canvas, p, w * 0.42f, platY - 112f, trainKind, trainDir, trainPhase, stopTimer, stationNames[nextSt])
-                    p.style = Paint.Style.FILL; p.color = Color.rgb(72, 76, 86); canvas.drawRect(0f, platY, w, h, p)
+                    p.style = Paint.Style.FILL; p.color = Color.rgb(72, 76, 86); canvas.drawRect(-w, platY, w * 2f, h, p)
+                    canvas.restore()
                 } else {
-                    val (bgTop, bgBot) = when {
-                        stationIdx == 1 || nextSt == 1 -> Color.rgb(34, 112, 182) to Color.rgb(24, 78, 142)
-                        stationIdx == 5 || nextSt == 5 -> Color.rgb(78, 84, 96) to Color.rgb(52, 56, 66)
-                        else -> Color.rgb(64, 118, 68) to Color.rgb(44, 82, 48)
+                    TrainRenderer.drawTransitBackground(canvas, p, w, platY, dark, bgScroll, prevStationIdx, stationIdx, travelProg)
+                    if (abs(stationSlide) < w * 1.3f) {
+                        canvas.save()
+                        canvas.translate(stationSlide, 0f)
+                        TrainRenderer.drawStation(canvas, p, prevStationIdx, w, platY, dark)
+                        p.style = Paint.Style.FILL; p.color = Color.rgb(72, 76, 86); canvas.drawRect(-w, platY, w * 2f, h, p)
+                        canvas.restore()
                     }
-                    p.color = bgTop; canvas.drawRect(0f, platY + 18f, w, platY + 42f, p)
-                    p.color = bgBot; canvas.drawRect(0f, platY + 42f, w, h, p)
                 }
 
                 p.style = Paint.Style.FILL
-                p.color = Color.rgb(42, 46, 56); canvas.drawRect(0f, railY, w, railY + 14f, p)
+                p.color = Color.rgb(46, 48, 56); canvas.drawRect(0f, railY, w, railY + 14f, p)
+                p.color = Color.rgb(88, 66, 48)
+                val sleeperStep = 34f
+                var sxRail = -((bgScroll * 1.15f) % sleeperStep) - sleeperStep
+                while (sxRail < w + sleeperStep) {
+                    canvas.drawRect(sxRail, railY + 2f, sxRail + 16f, railY + 11f, p)
+                    sxRail += sleeperStep
+                }
                 p.color = Color.LTGRAY; canvas.drawRect(0f, railY - 2f, w, railY + 3f, p)
 
                 if (onStation && stationIdx == 3 && depotCoinActive) {
-                    p.color = Color.rgb(255, 215, 0); canvas.drawCircle(520f, platY - 18f, 14f, p)
-                    if (abs(px - 520f) < 40f) {
+                    val coinX = 520f + stationSlide
+                    p.color = Color.rgb(255, 215, 0); canvas.drawCircle(coinX, platY - 18f, 14f, p)
+                    if (abs(px - coinX) < 40f) {
                         SoundFX.coin()
                         coins += 20; depotCoinActive = false; saveProgress()
                         bannerText = "+20 МОНЕТ В ДЕПО!"; bannerTimer = 2f
                     }
                 }
 
-                val centerTrainX = w * 0.5f - trainLen * 0.5f
                 when (trainPhase) {
                     "ARRIVING" -> {
+                        stationSlide = 0f
                         val spd = (abs(centerTrainX - trainX) * 1.1f).coerceIn(90f, trainKind.speed * 0.75f)
                         currentSpeedKmh = ((spd / trainKind.speed) * trainKind.kmh).toInt()
                         trainX += trainDir * spd * dt
@@ -314,18 +426,29 @@ class GameView(context: Context) : View(context) {
                         }
                     }
                     "STOPPED" -> {
+                        stationSlide = 0f
                         currentSpeedKmh = 0; stopTimer -= dt
                         if (stopTimer <= 0f) { SoundFX.horn(); trainPhase = "DEPARTING"; bannerText = "ОСТОРОЖНО, ДВЕРИ ЗАКРЫВАЮТСЯ!"; bannerTimer = 2f }
                     }
                     "DEPARTING" -> {
-                        val spd = (80f + abs(trainX - centerTrainX) * 0.55f).coerceAtMost(trainKind.speed * 0.85f)
+                        val spd = (95f + abs(stationSlide) * 0.65f + abs(trainX - centerTrainX) * 0.55f).coerceAtMost(trainKind.speed * 0.85f)
                         currentSpeedKmh = ((spd / trainKind.speed) * trainKind.kmh).toInt()
-                        trainX += trainDir * spd * dt
                         wheelAngle += trainDir * (spd / 25f) * dt
-                        if ((trainDir > 0f && trainX > w + 120f) || (trainDir < 0f && trainX < -trainLen - 120f)) {
-                            if (gripped != null) { trainPhase = "TRANSIT"; travelProg = 0f; cameraTick = 0f }
-                            else {
-                                trainKind = TrainKind.values()[Random.nextInt(4)]
+                        if (gripped != null) {
+                            stationSlide -= trainDir * spd * 1.25f * dt
+                            bgScroll += trainDir * spd * 1.25f * dt
+                            scarfWave += dt * (spd / 120f)
+                            if (abs(stationSlide) > w * 0.65f) {
+                                prevStationIdx = stationIdx
+                                stationIdx = nextSt
+                                trainPhase = "TRANSIT"
+                                travelProg = 4f
+                                cameraTick = 0f
+                            }
+                        } else {
+                            trainX += trainDir * spd * dt
+                            if ((trainDir > 0f && trainX > w + 120f) || (trainDir < 0f && trainX < -trainLen - 120f)) {
+                                trainKind = TrainKind.values()[Random.nextInt(TrainKind.values().size)]
                                 trainDir = if (Random.nextBoolean()) 1f else -1f
                                 trainX = if (trainDir > 0f) -trainLen - 140f else w + 140f
                                 trainPhase = "ARRIVING"
@@ -333,59 +456,46 @@ class GameView(context: Context) : View(context) {
                         }
                     }
                     "TRANSIT" -> {
-                        val spd = if (emergencyStopped) 0f else trainKind.speed
-                        currentSpeedKmh = if (emergencyStopped) 0 else trainKind.kmh
-                        trainX = centerTrainX + sin(now / 3e7f) * 2f
-                        val distMult = if (stationIdx >= 4 || nextSt >= 4) 0.58f else 1.0f
+                        val spd = trainKind.speed
+                        currentSpeedKmh = trainKind.kmh
+                        trainX += (centerTrainX - trainX) * (dt * 3.5f).coerceAtMost(1f)
+                        if (abs(stationSlide) < w * 1.5f) stationSlide -= trainDir * spd * 1.4f * dt
+                        val distMult = if (prevStationIdx >= 4 || stationIdx >= 4) 0.62f else 1.0f
                         travelProg += spd * dt * 0.16f * distMult
                         bgScroll += trainDir * spd * 1.4f * dt
                         scarfWave += dt * (spd / 120f)
                         wheelAngle += trainDir * (spd / 25f) * dt
-                        if (spd > 0f && (travelProg * 10f).toInt() % 6 == 0 && Random.nextFloat() < 0.22f) SoundFX.wheel()
+                        if ((travelProg * 10f).toInt() % 6 == 0 && Random.nextFloat() < 0.22f) SoundFX.wheel()
 
                         if (hasCamera && gripped != null && spd > 0f) {
                             cameraTick += dt
-                            if (cameraTick >= 5.0f) {
-                                cameraTick -= 5.0f
+                            if (cameraTick >= 2.0f) {
+                                cameraTick -= 2.0f
                                 coins += 1
                                 saveProgress()
                                 SoundFX.coin()
                             }
                         }
 
-                        if (wanted >= 4 && !policeAlert && !emergencyStopped && travelProg > 35f) {
-                            SoundFX.siren(); emergencyStopped = true
-                            bannerText = "4 ЗВЕЗДЫ! ЭКСТРЕННАЯ ОСТАНОВКА ПОЕЗДА!"
-                            bannerTimer = 3.5f
-                            guards = mutableListOf(
-                                Guard(w * 0.15f, 1f, isPolice = false),
-                                Guard(w * 0.85f, -1f, isPolice = false)
-                            )
-                        }
-
                         gripped?.let { spot ->
-                            if (!emergencyStopped) {
-                                var risk = spot.risk * (spd / 300f)
-                                if (stationIdx == 1) risk *= 1.35f
-                                if (hasGloves) risk *= 0.40f
-                                if (Random.nextFloat() < risk * dt) {
-                                    gripped = null; trainPhase = "STOPPED"; emergencyStopped = false
-                                    px = w * 0.4f; py = platY; bannerText = "ТЫ СОРВАЛСЯ С ПОЕЗДА!"; bannerTimer = 2.5f
-                                }
+                            var risk = spot.risk * 2.5f * (spd / 240f)
+                            if (prevStationIdx == 1 || stationIdx == 1) risk *= 1.45f
+                            if (hasGloves) risk *= 0.40f
+                            if (Random.nextFloat() < risk * dt) {
+                                SoundFX.hit()
+                                gripped = null; trainPhase = "STOPPED"; stationSlide = 0f
+                                px = w * 0.4f; py = platY; bannerText = "ТЫ СОРВАЛСЯ С ПОЕЗДА!"; bannerTimer = 2.5f
                             }
                         }
 
                         if (travelProg >= 100f) {
-                            SoundFX.horn(); travelProg = 0f; stationIdx = nextSt; depotCoinActive = true; tbCalledByCitizen = false
+                            SoundFX.horn(); travelProg = 0f; depotCoinActive = true; tbCalledByCitizen = false; stationSlide = 0f
                             val polOnStation = (policeAlert && hasBat && policeStationsLeft > 0 && stationIdx != 4)
                             if (polOnStation) {
                                 policeStationsLeft--
                                 if (policeStationsLeft <= 0) policeAlert = false
                             }
-                            val gCount = if (polOnStation) 2 else when (stationIdx) { 2, 3, 4 -> 2; 0, 5 -> 1; else -> 1 + wanted / 2 }
-                            guards = MutableList(gCount) { i ->
-                                Guard(420f + i * 190f, if (i % 2 == 0) -1f else 1f, isPolice = polOnStation)
-                            }
+                            spawnStationGuards(stationIdx, polOnStation)
                             citizens = if (stationIdx == 5) {
                                 mutableListOf(
                                     Citizen(310f, 1f, Color.rgb(225, 95, 115)),
@@ -407,6 +517,7 @@ class GameView(context: Context) : View(context) {
                                 }
                                 bannerTimer = 3.2f
                             }
+                            saveProgress()
                             trainX = if (trainDir > 0f) -trainLen * 0.45f else w - trainLen * 0.55f
                             trainPhase = "ARRIVING"
                         }
@@ -469,16 +580,23 @@ class GameView(context: Context) : View(context) {
                 val arr = Path().apply { moveTo(jumpL + 46f, jumpT + 22f); lineTo(jumpL + 26f, jumpT + 50f); lineTo(jumpL + 66f, jumpT + 50f); close() }
                 canvas.drawPath(arr, p)
 
-                val canShop = onStation && (
+                val canShop = onStation && gripped == null && (
                     (stationIdx == 0 && px in w * 0.68f..w * 0.92f) ||
                     (stationIdx == 2 && px in w * 0.66f..w * 0.92f)
                 )
-                val gLabel = when { canShop -> if (stationIdx == 2) "ТЦ" else "ЛАРЕК"; gripped != null -> "СЛЕЗТЬ"; else -> "ЗАЦЕП" }
+                val canBus = onStation && gripped == null && stationIdx == 5 && px >= w * 0.70f
+
+                val gLabel = when {
+                    canBus -> "АВТОБУС"
+                    canShop -> if (stationIdx == 2) "ТЦ" else "ЛАРЕК"
+                    gripped != null -> "СЛЕЗТЬ"
+                    else -> "ЗАЦЕП"
+                }
                 p.style = Paint.Style.FILL; p.color = Color.argb(85, 235, 165, 42)
                 canvas.drawRoundRect(gripL, gripT, gripL + 112f, gripT + 80f, 18f, 18f, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(245, 180, 50)
                 canvas.drawRoundRect(gripL, gripT, gripL + 112f, gripT + 80f, 18f, 18f, p)
-                p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = 22f
+                p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = if (canBus) 19f else 22f
                 canvas.drawText(gLabel, gripL + 56f, gripT + 48f, p)
 
                 if (gripped != null) {
@@ -538,7 +656,7 @@ class GameView(context: Context) : View(context) {
                 }
 
                 if (!grabbed) {
-                    val baseSpd = if (hasSneakers) 280f else 220f
+                    val baseSpd = if (hasSneakers) 285f else 220f
                     val rSpd = if (isSprinting && !sprintExhausted) baseSpd * 1.55f else baseSpd
                     if (gripped != null) {
                         isSprinting = false; px = trainX + gripOffX; py = railY + gripOffY; facing = trainDir
@@ -550,29 +668,16 @@ class GameView(context: Context) : View(context) {
                         }
                         if (hitRect(gripL, gripT, gripL + 112f, gripT + 80f) || hitRect(jumpL, jumpT, jumpL + 92f, jumpT + 92f)) {
                             SoundFX.jump(); gripped = null; vy = -340f
-                            if (trainPhase == "TRANSIT") { trainPhase = "STOPPED"; emergencyStopped = false; py = platY }
+                            if (trainPhase == "TRANSIT") { trainPhase = "STOPPED"; stationSlide = 0f; py = platY }
                         }
                     } else {
                         vx = joyValX * rSpd
                         if (abs(joyValX) > 0.1f) { facing = sign(joyValX); scarfWave += dt * (if (isSprinting) 2.4f else 1.2f) }
                         if (hitRect(jumpL, jumpT, jumpL + 92f, jumpT + 92f) && onGround) { SoundFX.jump(); vy = -490f; onGround = false }
                         vy += 980f * dt; px = (px + vx * dt).coerceIn(30f, w - 30f); py += vy * dt
-
-                        if (!onGround && vy > 0f && (onStation || emergencyStopped)) {
-                            for (g in guards) {
-                                if (g.stun <= 0f && abs(g.x - px) < 38f && py in (platY - 115f)..(platY - 25f)) {
-                                    SoundFX.jump()
-                                    vy = -420f
-                                    g.stun = 2.0f
-                                    escapeInvuln = 0.7f
-                                    break
-                                }
-                            }
-                        }
-
                         if (py >= platY) { py = platY; vy = 0f; onGround = true }
 
-                        if (onStation && stationIdx == 4 && px > w * 0.8f && wanted < 5) {
+                        if (onStation && stationIdx == 4 && px > w * 0.8f) {
                             bushTimer += dt
                             if (bushTimer > 3.5f) {
                                 wanted = 0; policeAlert = false; policeStationsLeft = 0; cityStarLock = false; bushTimer = 0f
@@ -581,8 +686,16 @@ class GameView(context: Context) : View(context) {
                         } else bushTimer = 0f
 
                         if (hitRect(gripL, gripT, gripL + 112f, gripT + 80f)) {
-                            if (canShop) state = "SHOP"
-                            else if (px in (trainX - 75f)..(trainX + trainLen + 75f)) {
+                            if (canBus) {
+                                if (coins >= 15) {
+                                    SoundFX.coin(); coins -= 15; saveProgress()
+                                    busTripGoingToMall = true; busTripProg = 0f; state = "BUS_TRIP"
+                                } else {
+                                    bannerText = "НУЖНО 15 МОНЕТ НА АВТОБУС!"; bannerTimer = 2.2f
+                                }
+                            } else if (canShop) {
+                                state = "SHOP"
+                            } else if (px in (trainX - 75f)..(trainX + trainLen + 75f)) {
                                 SoundFX.coin()
                                 val rel = px - trainX
                                 val carW = (trainLen - 56f) / 3f
@@ -606,12 +719,8 @@ class GameView(context: Context) : View(context) {
                                 val roll = Random.nextFloat()
                                 when {
                                     roll < 0.42f -> {
-                                        SoundFX.dodge()
-                                        SoundFX.siren()
-                                        wanted = 4
-                                        policeAlert = true
-                                        policeStationsLeft = 2
-                                        wantedCooldown = 6f
+                                        SoundFX.dodge(); SoundFX.siren()
+                                        wanted = 4; policeAlert = true; policeStationsLeft = 2; wantedCooldown = 6f
                                         guards.add(Guard(if (px > w * 0.5f) 40f else w - 40f, if (px > w * 0.5f) 1f else -1f, isPolice = true))
                                         bannerText = "ОХРАННИК УВЕРНУЛСЯ! ВЫЗВАНА ПОЛИЦИЯ (4 ЗВЕЗДЫ)!"; bannerTimer = 3.2f
                                     }
@@ -631,14 +740,12 @@ class GameView(context: Context) : View(context) {
                         }
                     }
                 }
-
                 for (g in guards) {
-                    if (onStation || emergencyStopped) {
+                    if (onStation) {
                         TrainRenderer.drawGuard(canvas, p, g, platY, dark, sirenPhase)
                         if (g.stun > 0f) { g.stun -= dt; continue }
                         if (gripped != null) {
-                            g.spotTimer = 0f
-                            g.x += g.dir * 55f * dt
+                            g.spotTimer = 0f; g.x += g.dir * 55f * dt
                             if (g.x < 100f || g.x > w - 100f) g.dir *= -1f
                             continue
                         }
@@ -650,7 +757,12 @@ class GameView(context: Context) : View(context) {
                             g.x += g.dir * chaseSpd * dt; g.spotTimer += dt
                             if (wanted == 0 && g.spotTimer > 1.0f) { SoundFX.siren(); wanted = 1; wantedCooldown = 4f }
                             if (escapeInvuln <= 0f && onGround && abs(g.x - px) < 28f && !grabbed) {
-                                SoundFX.siren(); grabbed = true; escapeProg = 0.25f; grabTimer = 3.0f
+                                if (hasVest) {
+                                    hasVest = false; escapeInvuln = 3.0f; g.stun = 3.0f; saveProgress()
+                                    SoundFX.dodge(); bannerText = "БРОНЕЖИЛЕТ СПАС ОТ ЗАХВАТА!"; bannerTimer = 2.5f
+                                } else {
+                                    SoundFX.siren(); grabbed = true; escapeProg = 0.25f; grabTimer = 3.0f
+                                }
                             }
                         } else {
                             g.spotTimer = 0f; g.x += g.dir * 55f * dt
@@ -658,6 +770,7 @@ class GameView(context: Context) : View(context) {
                         }
                     }
                 }
+
                 if (grabbed) {
                     grabTimer -= dt
                     val el = w * 0.5f - 160f; val et = h * 0.40f
@@ -687,20 +800,15 @@ class GameView(context: Context) : View(context) {
                         if (st >= 4) {
                             val lost = coins / 2; coins -= lost
                             val hadBat = hasBat
-                            hasBat = false
-                            policeAlert = false
-                            policeStationsLeft = 0
-                            jailReport = if (hadBat) {
-                                "4 ЗВЕЗДЫ: ИЗЪЯТА БИТА И -50% МОНЕТ (-$lost)"
-                            } else {
-                                "4 ЗВЕЗДЫ: КОНФИСКОВАНО -50% МОНЕТ (-$lost)"
-                            }
+                            hasBat = false; policeAlert = false; policeStationsLeft = 0
+                            jailReport = if (hadBat) "4 ЗВЕЗДЫ: ИЗЪЯТА БИТА И -50% МОНЕТ (-$lost)" else "4 ЗВЕЗДЫ: КОНФИСКОВАНО -50% МОНЕТ (-$lost)"
                         } else {
                             val fine = min(coins, st * 25); coins -= fine; jailReport = "РОЗЫСК $st ЗВ. ШТРАФ -$fine МОНЕТ"
                         }
-                        saveProgress()
                         wanted = 0; policeAlert = false; policeStationsLeft = 0; cityStarLock = false; tbCalledByCitizen = false
-                        stationIdx = 0; trainPhase = "STOPPED"; emergencyStopped = false; state = "JAIL"
+                        stationIdx = 0; prevStationIdx = 0; stationSlide = 0f; trainPhase = "STOPPED"
+                        saveProgress()
+                        state = "JAIL"
                     }
                 }
 
@@ -720,30 +828,124 @@ class GameView(context: Context) : View(context) {
                 canvas.drawText("$locLabel | ${trainKind.title} $arrTxt", 375f, 45f, p)
                 TrainRenderer.drawPhoneSpeedometer(canvas, p, 18f, 72f, if (gripped != null) currentSpeedKmh else 0)
 
+                if (hitRect(0f, 0f, 120f, 95f)) openDevMenu()
+
+                if (bannerTimer > 0f) {
+                    p.textAlign = Paint.Align.CENTER; p.color = Color.YELLOW; p.textSize = 26f
+                    canvas.drawText(bannerText, w * 0.5f, 108f, p)
+                }
+            }
+            "BUS_TRIP" -> {
+                busTripProg += dt * 28f
+                busWheelAngle += 24f * dt
+                bgScroll += 340f * dt
+                TrainRenderer.drawTransitBackground(canvas, p, w, platY, dark, bgScroll, 5, 5, busTripProg)
+                p.style = Paint.Style.FILL; p.color = Color.rgb(54, 58, 68); canvas.drawRect(0f, platY, w, h, p)
+                p.color = Color.rgb(225, 225, 210)
+                var dashX = -((bgScroll * 1.2f) % 120f)
+                while (dashX < w) { canvas.drawRect(dashX, platY + 34f, dashX + 58f, platY + 41f, p); dashX += 120f }
+
+                val busX = w * 0.25f + (busTripProg / 100f) * (w * 0.35f)
+                TrainRenderer.drawCityBus(canvas, p, busX, platY + 12f, busWheelAngle, dark)
+
+                p.textAlign = Paint.Align.CENTER; p.textSize = 28f; p.color = Color.rgb(255, 215, 65)
+                canvas.drawText(
+                    if (busTripGoingToMall) "АВТОБУС М-6: ЕДЕМ В ГОРОДСКОЙ ТЦ (${busTripProg.toInt()}%)" else "АВТОБУС М-6: ВОЗВРАЩАЕМСЯ НА СТ. ГОРОДСКАЯ (${busTripProg.toInt()}%)",
+                    w * 0.5f, 64f, p
+                )
+
+                if (busTripProg >= 100f) {
+                    SoundFX.horn()
+                    if (busTripGoingToMall) {
+                        px = w * 0.22f; py = platY; state = "CITY_MALL"
+                    } else {
+                        stationIdx = 5; px = w * 0.72f; py = platY; trainPhase = "STOPPED"; state = "PLAYING"
+                    }
+                }
+            }
+
+            "CITY_MALL" -> {
+                TrainRenderer.drawCityMallScene(canvas, p, w, platY, dark)
+                p.style = Paint.Style.FILL; p.color = Color.rgb(62, 66, 78); canvas.drawRect(0f, platY, w, h, p)
+                TrainRenderer.drawCityBus(canvas, p, w * 0.04f, platY + 6f, 0f, dark)
+
+                p.color = Color.argb(55, 255, 255, 255); canvas.drawCircle(joyCx, joyCy, joyR, p)
+                p.color = Color.argb(175, 255, 255, 255); canvas.drawCircle(joyStickX, joyStickY, 30f, p)
+
+                val baseSpd = if (hasSneakers) 285f else 220f
+                vx = joyValX * baseSpd
+                if (abs(joyValX) > 0.1f) { facing = sign(joyValX); scarfWave += dt * 1.4f }
+                px = (px + vx * dt).coerceIn(50f, w - 50f)
+                TrainRenderer.drawPug(canvas, p, px, platY - 12f, facing, abs(vx), scarfWave, false)
+
+                val bMallL = w - 280f; val bMallT = h - 125f
+                val bBusL = w - 140f; val bBusT = h - 125f
+
+                p.style = Paint.Style.FILL; p.color = Color.argb(95, 45, 165, 235)
+                canvas.drawRoundRect(bMallL, bMallT, bMallL + 120f, bMallT + 80f, 18f, 18f, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(65, 185, 255)
+                canvas.drawRoundRect(bMallL, bMallT, bMallL + 120f, bMallT + 80f, 18f, 18f, p)
+                p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = 23f
+                canvas.drawText("ТЦ", bMallL + 60f, bMallT + 48f, p)
+
+                p.style = Paint.Style.FILL; p.color = Color.argb(95, 235, 165, 42)
+                canvas.drawRoundRect(bBusL, bBusT, bBusL + 120f, bBusT + 80f, 18f, 18f, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(245, 180, 50)
+                canvas.drawRoundRect(bBusL, bBusT, bBusL + 120f, bBusT + 80f, 18f, 18f, p)
+                p.style = Paint.Style.FILL; p.color = Color.WHITE; p.textSize = 19f
+                canvas.drawText("АВТОБУС", bBusL + 60f, bBusT + 48f, p)
+
+                if (hitRect(bMallL, bMallT, bMallL + 120f, bMallT + 80f)) state = "CITY_SHOP"
+                if (hitRect(bBusL, bBusT, bBusL + 120f, bBusT + 80f)) {
+                    if (coins >= 15) {
+                        SoundFX.coin(); coins -= 15; saveProgress()
+                        busTripGoingToMall = false; busTripProg = 0f; state = "BUS_TRIP"
+                    } else {
+                        bannerText = "НУЖНО 15 МОНЕТ НА ОБРАТНЫЙ АВТОБУС!"; bannerTimer = 2.2f
+                    }
+                }
+
+                p.style = Paint.Style.FILL; p.color = Color.argb(215, 16, 20, 32); canvas.drawRoundRect(14f, 12f, w - 14f, 62f, 12f, 12f, p)
+                p.textAlign = Paint.Align.LEFT; p.textSize = 24f; p.color = Color.rgb(255, 215, 0)
+                canvas.drawText("МОНЕТЫ: $coins  |  ГОРОДСКОЙ ТЦ (ПРОЕЗД 15 МОНЕТ)", 28f, 45f, p)
                 if (bannerTimer > 0f) {
                     p.textAlign = Paint.Align.CENTER; p.color = Color.YELLOW; p.textSize = 26f
                     canvas.drawText(bannerText, w * 0.5f, 108f, p)
                 }
             }
 
-            "SHOP" -> {
+            "SHOP", "CITY_SHOP" -> {
+                val isCityShop = (state == "CITY_SHOP")
                 p.style = Paint.Style.FILL
                 p.color = Color.argb(245, 14, 18, 28); canvas.drawRect(0f, 0f, w, h, p)
                 p.textAlign = Paint.Align.LEFT; p.textSize = 32f; p.color = Color.rgb(255, 215, 0)
-                canvas.drawText(if (stationIdx == 2) "ПОДПОЛЬНЫЙ МАГАЗИН (СТ. 3)" else "ВОКЗАЛЬНЫЙ ЛАРЕК", 40f, 54f, p)
+                val shopTitle = when {
+                    isCityShop -> "ГОРОДСКОЙ ТЦ (ЭКСКЛЮЗИВ)"
+                    stationIdx == 2 -> "ПОДПОЛЬНЫЙ МАГАЗИН (СТ. 3)"
+                    else -> "ВОКЗАЛЬНЫЙ ЛАРЕК"
+                }
+                canvas.drawText(shopTitle, 40f, 54f, p)
                 p.textAlign = Paint.Align.RIGHT; p.color = Color.WHITE; canvas.drawText("МОНЕТЫ: $coins", w - 40f, 54f, p)
-
-                val items = if (stationIdx == 2) listOf(
-                    Triple("БИТА (ЭКСКЛЮЗИВ)", "Шанс побега 90% + удар", 150 to hasBat),
-                    Triple("КОФЕ (x1)", "Мгновенно вернет бег", 45 to false),
-                    Triple("ПЕРЧАТКИ", "Меньше шанс срыва", 120 to hasGloves),
-                    Triple("ЭКШН-КАМЕРА", "+1 монета каждые 5с езды", 180 to hasCamera)
-                ) else listOf(
-                    Triple("КОФЕ (x1)", "Мгновенно вернет бег", 45 to false),
-                    Triple("ПЕРЧАТКИ", "Хват на Сапсане", 120 to hasGloves),
-                    Triple("ОТКУП ТБ", "Снять 1 звезду", 60 to (wanted == 0)),
-                    Triple("БУТЕРБРОД", "Быстрый бег на 30 сек", 55 to (sandwichTimer > 0f))
-                )
+                val items = when {
+                    isCityShop -> listOf(
+                        Triple("КРОССОВКИ", "+30% к скорости бега", 220 to hasSneakers),
+                        Triple("БРОНЕЖИЛЕТ", "Спасет от 1 захвата ТБ", 260 to hasVest),
+                        Triple("ПРОПУСК", "Снять сразу 2 звезды", 130 to (wanted == 0)),
+                        Triple("ЭКШН-КАМЕРА", "+1 монета каждые 2с езды", 180 to hasCamera)
+                    )
+                    stationIdx == 2 -> listOf(
+                        Triple("БИТА (ЭКСКЛЮЗИВ)", "Шанс побега 90% + удар", 150 to hasBat),
+                        Triple("КОФЕ (x1)", "Мгновенно вернет бег", 45 to false),
+                        Triple("ПЕРЧАТКИ", "Меньше шанс срыва", 120 to hasGloves),
+                        Triple("ЭКШН-КАМЕРА", "+1 монета каждые 2с езды", 180 to hasCamera)
+                    )
+                    else -> listOf(
+                        Triple("КОФЕ (x1)", "Мгновенно вернет бег", 45 to false),
+                        Triple("ПЕРЧАТКИ", "Хват на Сапсане", 120 to hasGloves),
+                        Triple("ОТКУП ТБ", "Снять 1 звезду", 60 to (wanted == 0)),
+                        Triple("БУТЕРБРОД", "Быстрый бег на 30 сек", 55 to (sandwichTimer > 0f))
+                    )
+                }
 
                 val cw = (w - 140f) / 4f
                 items.forEachIndexed { i, (name, desc, prOwn) ->
@@ -761,15 +963,20 @@ class GameView(context: Context) : View(context) {
 
                     if (!owned && coins >= price && hitRect(cx + 16f, bTop, cx + cw - 16f, bTop + 58f)) {
                         SoundFX.coin(); coins -= price
-                        if (stationIdx == 2) {
-                            when (i) {
+                        when {
+                            isCityShop -> when (i) {
+                                0 -> hasSneakers = true
+                                1 -> hasVest = true
+                                2 -> { wanted = max(0, wanted - 2); if (wanted == 0) { policeAlert = false; policeStationsLeft = 0; cityStarLock = false } }
+                                3 -> hasCamera = true
+                            }
+                            stationIdx == 2 -> when (i) {
                                 0 -> hasBat = true
                                 1 -> coffeeCount++
                                 2 -> hasGloves = true
                                 3 -> hasCamera = true
                             }
-                        } else {
-                            when (i) {
+                            else -> when (i) {
                                 0 -> coffeeCount++
                                 1 -> hasGloves = true
                                 2 -> { wanted = max(0, wanted - 1); if (wanted == 0) { policeAlert = false; policeStationsLeft = 0; cityStarLock = false } }
@@ -782,7 +989,70 @@ class GameView(context: Context) : View(context) {
 
                 p.color = Color.rgb(217, 56, 58); canvas.drawRoundRect(w - 230f, h - 85f, w - 40f, h - 25f, 12f, 12f, p)
                 p.textAlign = Paint.Align.CENTER; p.color = Color.WHITE; p.textSize = 25f; canvas.drawText("ЗАКРЫТЬ", w - 135f, h - 47f, p)
-                if (hitRect(w - 230f, h - 85f, w - 40f, h - 25f)) state = "PLAYING"
+                if (hitRect(w - 230f, h - 85f, w - 40f, h - 25f)) state = if (isCityShop) "CITY_MALL" else "PLAYING"
+            }
+
+            "DEV" -> {
+                p.style = Paint.Style.FILL
+                p.color = Color.argb(245, 16, 20, 32); canvas.drawRect(0f, 0f, w, h, p)
+                p.textAlign = Paint.Align.LEFT; p.textSize = 30f; p.color = Color.rgb(255, 215, 65)
+                canvas.drawText("ОТЛАДКА РАЗРАБОТЧИКА (ПРИ ВЫХОДЕ ТЕСТ СБРОСИТСЯ)", 36f, 52f, p)
+
+                p.textAlign = Paint.Align.CENTER; p.textSize = 38f; p.color = Color.argb(180, 255, 255, 255)
+                canvas.drawText("←", w - 55f, 54f, p)
+                if (hitRect(w - 110f, 0f, w, 90f)) closeDevMenuAndReset()
+
+                p.textAlign = Paint.Align.LEFT; p.textSize = 20f; p.color = Color.LTGRAY
+                canvas.drawText("ТЕЛЕПОРТ НА СТАНЦИЮ:", 36f, 102f, p)
+                val sw = (w - 120f) / 6f
+                for (i in 0 until 6) {
+                    val bx = 36f + i * (sw + 10f)
+                    p.style = Paint.Style.FILL; p.color = if (stationIdx == i) Color.rgb(45, 165, 95) else Color.rgb(36, 44, 62)
+                    canvas.drawRoundRect(bx, 115f, bx + sw, 175f, 10f, 10f, p)
+                    p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = 16f
+                    canvas.drawText("СТ. ${i + 1}", bx + sw * 0.5f, 151f, p)
+                    if (hitRect(bx, 115f, bx + sw, 175f)) {
+                        stationIdx = i; prevStationIdx = i; stationSlide = 0f; gripped = null; trainPhase = "STOPPED"; px = 220f; py = platY
+                        spawnStationGuards(i, false)
+                    }
+                }
+
+                p.textAlign = Paint.Align.LEFT; p.textSize = 20f; p.color = Color.LTGRAY
+                canvas.drawText("ВЫБРАТЬ ПОЕЗД:", 36f, 215f, p)
+                val kinds = TrainKind.values()
+                val tw = (w - 112f) / kinds.size
+                kinds.forEachIndexed { i, tk ->
+                    val bx = 36f + i * (tw + 10f)
+                    p.style = Paint.Style.FILL; p.color = if (trainKind == tk) Color.rgb(45, 135, 215) else Color.rgb(36, 44, 62)
+                    canvas.drawRoundRect(bx, 228f, bx + tw, 288f, 10f, 10f, p)
+                    p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = 17f
+                    canvas.drawText(tk.title, bx + tw * 0.5f, 264f, p)
+                    if (hitRect(bx, 228f, bx + tw, 288f)) trainKind = tk
+                }
+
+                val actions = listOf("+500 МОНЕТ", "РОЗЫСК +1", "СНЯТЬ РОЗЫСК", "ДЕНЬ / НОЧЬ", "ВЫДАТЬ ВСЁ")
+                val aw = (w - 112f) / actions.size
+                actions.forEachIndexed { i, label ->
+                    val bx = 36f + i * (aw + 10f)
+                    p.style = Paint.Style.FILL; p.color = Color.rgb(52, 58, 78)
+                    canvas.drawRoundRect(bx, 330f, bx + aw, 395f, 10f, 10f, p)
+                    p.color = Color.rgb(255, 215, 65); p.textAlign = Paint.Align.CENTER; p.textSize = 17f
+                    canvas.drawText(label, bx + aw * 0.5f, 369f, p)
+                    if (hitRect(bx, 330f, bx + aw, 395f)) {
+                        when (i) {
+                            0 -> coins += 500
+                            1 -> wanted = min(4, wanted + 1)
+                            2 -> { wanted = 0; policeAlert = false }
+                            3 -> timeOfDay = if (timeOfDay < 0.5f) 0.78f else 0.20f
+                            4 -> { hasBat = true; hasGloves = true; hasSneakers = true; hasCamera = true; hasVest = true; coffeeCount = 5 }
+                        }
+                    }
+                }
+
+                p.color = Color.rgb(42, 175, 85); canvas.drawRoundRect(w * 0.5f - 170f, h - 95f, w * 0.5f + 170f, h - 30f, 14f, 14f, p)
+                p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = 24f
+                canvas.drawText("ПРОВЕРИТЬ В ИГРЕ", w * 0.5f, h - 54f, p)
+                if (hitRect(w * 0.5f - 170f, h - 95f, w * 0.5f + 170f, h - 30f)) state = "PLAYING"
             }
 
             "JAIL" -> {
@@ -812,13 +1082,14 @@ class GameView(context: Context) : View(context) {
 
                 val ol = w * 0.5f - 170f; val ot = h - 95f
                 if (jailTimer > 0f) {
-                    p.color = Color.DKGRAY; canvas.drawRoundRect(ol, ot, ol + 340f, ot + 64f, 14f, 14f, p)
-                    p.color = Color.LTGRAY; p.textSize = 24f; canvas.drawText("ОСТАЛОСЬ: ${"%.1f".format(jailTimer)} СЕК", w * 0.5f, ot + 42f, p)
+p.color = Color.DKGRAY; canvas.drawRoundRect(ol, ot, ol + 340f, ot + 64f, 14f, 14f, p)
+p.color = Color.LTGRAY; p.textSize = 24f; canvas.drawText("ОСТАЛОСЬ: ${"%.1f".format(jailTimer)} СЕК", w * 0.5f, ot + 42f, p)
 } else {
 p.color = Color.rgb(46, 178, 82); canvas.drawRoundRect(ol, ot, ol + 340f, ot + 64f, 14f, 14f, p)
 p.color = Color.WHITE; p.textSize = 24f; canvas.drawText("ВЫЙТИ НА ВОКЗАЛ", w * 0.5f, ot + 42f, p)
 if (hitRect(ol, ot, ol + 340f, ot + 64f)) {
-px = 220f; py = platY; guards = mutableListOf(Guard(840f, -1f)); state = "PLAYING"
+stationIdx = 0; prevStationIdx = 0; stationSlide = 0f
+px = 220f; py = platY; spawnStationGuards(0, false); state = "PLAYING"
 }
 }
 }
@@ -826,5 +1097,5 @@ px = 220f; py = platY; guards = mutableListOf(Guard(840f, -1f)); state = "PLAYIN
 canvas.restore()
 synchronized(taps) { taps.clear() }
 invalidate()
-} 
-} 
+}
+}
