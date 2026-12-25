@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ "main", "master" ]#я не могу мне это надоело
+    branches: [ "main", "master" ]  #я не могу мне это надоело
   workflow_dispatch:
 
 jobs:
