@@ -12,6 +12,10 @@ object SoundFX {
     }
     fun horn() = play(ToneGenerator.TONE_DTMF_1, 320)
     fun siren() = play(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 280)
+    fun policeWail(high: Boolean) = play(
+        if (high) ToneGenerator.TONE_DTMF_D else ToneGenerator.TONE_DTMF_2,
+        180
+    )
     fun coin() = play(ToneGenerator.TONE_PROP_ACK, 110)
     fun jump() = play(ToneGenerator.TONE_PROP_BEEP, 65)
     fun hit() = play(ToneGenerator.TONE_CDMA_ABBR_ALERT, 160)
@@ -100,6 +104,17 @@ object TrainRenderer {
             }
         }
         return dark
+    }
+
+    fun drawPoliceFlashingOverlay(c: Canvas, p: Paint, w: Float, h: Float, sirenPhase: Float) {
+        val isRed = sin(sirenPhase * 14f) > 0f
+        p.style = Paint.Style.FILL
+        p.color = if (isRed) Color.argb(40, 255, 25, 25) else Color.argb(40, 25, 110, 255)
+        c.drawRect(0f, 0f, w, h * 0.24f, p)
+        p.color = if (isRed) Color.argb(175, 255, 30, 30) else Color.argb(50, 255, 30, 30)
+        c.drawCircle(42f, 42f, 20f, p)
+        p.color = if (!isRed) Color.argb(175, 30, 120, 255) else Color.argb(50, 30, 120, 255)
+        c.drawCircle(w - 42f, 42f, 20f, p)
     }
 
     fun drawPug(c: Canvas, p: Paint, x: Float, y: Float, f: Float, spd: Float, scarfWave: Float, grabbed: Boolean) {
@@ -421,48 +436,45 @@ object TrainRenderer {
         c.drawText("КМ/Ч", x + 56f, y + 51f, p)
     }
 
-    // Аккуратный киоск БЕЗ вывески с полосатым козырьком, витриной и прилавком
+    // Аккуратный киоск с полосатым козырьком, витриной и прилавком (без лишней вывески)
     private fun drawBeautifulKiosk(c: Canvas, p: Paint, sx: Float, platY: Float, dark: Float) {
-        val kw = 236f
+        val kw = 232f
         p.style = Paint.Style.FILL
-        p.color = Color.rgb(42, 56, 82)
-        c.drawRoundRect(sx, platY - 156f, sx + kw, platY, 12f, 12f, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(26, 34, 52)
-        c.drawRoundRect(sx, platY - 156f, sx + kw, platY, 12f, 12f, p)
+        p.color = Color.rgb(44, 62, 92)
+        c.drawRoundRect(sx, platY - 150f, sx + kw, platY, 12f, 12f, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Color.rgb(26, 36, 56)
+        c.drawRoundRect(sx, platY - 150f, sx + kw, platY, 12f, 12f, p)
 
-        // Крыша киоска
+        // Светящаяся витрина
         p.style = Paint.Style.FILL
-        p.color = Color.rgb(32, 42, 64)
-        c.drawRoundRect(sx - 6f, platY - 166f, sx + kw + 6f, platY - 148f, 8f, 8f, p)
-
-        // Витрина с напитками, кофе и бутербродами
         p.color = if (dark > 0.25f) Color.rgb(255, 232, 148) else Color.rgb(185, 228, 250)
-        c.drawRoundRect(sx + 16f, platY - 118f, sx + kw - 16f, platY - 46f, 8f, 8f, p)
+        c.drawRoundRect(sx + 16f, platY - 114f, sx + kw - 16f, platY - 46f, 8f, 8f, p)
 
-        p.color = Color.rgb(88, 62, 42)
-        c.drawRect(sx + 18f, platY - 82f, sx + kw - 18f, platY - 77f, p)
+        // Полка и напитки в витрине
+        p.color = Color.rgb(92, 64, 42)
+        c.drawRect(sx + 18f, platY - 80f, sx + kw - 18f, platY - 75f, p)
         p.color = Color.rgb(148, 86, 48)
-        c.drawRect(sx + 32f, platY - 102f, sx + 48f, platY - 82f, p)
-        c.drawRect(sx + 56f, platY - 102f, sx + 72f, platY - 82f, p)
+        c.drawRect(sx + 34f, platY - 100f, sx + 50f, platY - 80f, p)
+        c.drawRect(sx + 58f, platY - 100f, sx + 74f, platY - 80f, p)
         p.color = Color.rgb(52, 178, 96)
-        c.drawRoundRect(sx + 92f, platY - 106f, sx + 106f, platY - 82f, 4f, 4f, p)
+        c.drawRoundRect(sx + 94f, platY - 104f, sx + 108f, platY - 80f, 4f, 4f, p)
         p.color = Color.rgb(232, 152, 52)
-        c.drawOval(sx + 124f, platY - 98f, sx + 164f, platY - 82f, p)
+        c.drawOval(sx + 126f, platY - 96f, sx + 164f, platY - 80f, p)
         p.color = Color.rgb(220, 62, 68)
-        c.drawRoundRect(sx + 178f, platY - 104f, sx + 198f, platY - 82f, 4f, 4f, p)
+        c.drawRoundRect(sx + 178f, platY - 102f, sx + 196f, platY - 80f, 4f, 4f, p)
 
-        // Прилавок внизу
+        // Прилавок
         p.color = Color.rgb(218, 152, 68)
         c.drawRect(sx + 8f, platY - 48f, sx + kw - 8f, platY - 38f, p)
         p.color = Color.rgb(30, 38, 56)
         c.drawRect(sx + 14f, platY - 38f, sx + kw - 14f, platY, p)
 
-        // Полосатый козырёк (маркиза)
+        // Полосатый козырёк
         val stripes = 8
         val sw = (kw + 16f) / stripes
         for (i in 0 until stripes) {
             p.color = if (i % 2 == 0) Color.rgb(232, 68, 62) else Color.rgb(250, 245, 232)
-            c.drawRect(sx - 8f + i * sw, platY - 146f, sx - 8f + (i + 1) * sw, platY - 124f, p)
+            c.drawRect(sx - 8f + i * sw, platY - 142f, sx - 8f + (i + 1) * sw, platY - 120f, p)
         }
     }
 
@@ -514,6 +526,7 @@ object TrainRenderer {
                 p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = 18f
                 c.drawText("УКРЫТИЕ", w * 0.85f, platY - 28f, p)
             }
+
             else -> {
                 val buildings = listOf(
                     floatArrayOf(w * 0.04f, platY - 295f, w * 0.21f, Color.rgb(168, 152, 136).toFloat()),
@@ -582,22 +595,28 @@ object TrainRenderer {
         }
     }
 
-    // Полицейский в форме без мигалок на голове
-    fun drawGuard(c: Canvas, p: Paint, g: Guard, platY: Float, dark: Float) {
+    // Полицейский в форме с фуражкой (без мигалки на голове!)
+    fun drawGuard(c: Canvas, p: Paint, g: Guard, platY: Float, dark: Float, sirenPhase: Float = 0f) {
         p.style = Paint.Style.FILL
         if (g.isPolice) {
-            p.color = if (g.stun > 0f) Color.GRAY else Color.rgb(20, 38, 110)
+            // Тёмно-синий китель и брюки с красным кантом
+            p.color = if (g.stun > 0f) Color.GRAY else Color.rgb(22, 42, 118)
             c.drawRect(g.x - 16f, platY - 74f, g.x + 16f, platY - 22f, p)
-            // Белый ремень и нагрудный значок
+            p.color = Color.rgb(215, 45, 45)
+            c.drawRect(g.x - 16f, platY - 46f, g.x + 16f, platY - 43f, p)
+            // Белая рубашка и погоны
             p.color = Color.WHITE
-            c.drawRect(g.x - 16f, platY - 52f, g.x + 16f, platY - 46f, p)
-            p.color = Color.rgb(255, 215, 65)
-            c.drawCircle(g.x + g.dir * 6f, platY - 62f, 3.2f, p)
-            // Голова и фуражка с кокардой (без мигалок)
+            c.drawRect(g.x - 5f, platY - 74f, g.x + 5f, platY - 64f, p)
             p.color = Color.rgb(235, 195, 165); c.drawCircle(g.x, platY - 86f, 13f, p)
-            p.color = Color.rgb(18, 32, 95); c.drawRect(g.x - 17f, platY - 101f, g.x + 17f, platY - 91f, p)
-            p.color = Color.rgb(220, 45, 45); c.drawRect(g.x - 16f, platY - 94f, g.x + 16f, platY - 91f, p)
-            p.color = Color.rgb(255, 215, 65); c.drawCircle(g.x + g.dir * 4f, platY - 96f, 2.5f, p)
+            // Полицейская фуражка с кокардой и козырьком (без мигалки)
+            p.color = Color.rgb(18, 34, 96)
+            c.drawRect(g.x - 18f, platY - 101f, g.x + 18f, platY - 94f, p)
+            p.color = Color.rgb(215, 45, 45)
+            c.drawRect(g.x - 16f, platY - 94f, g.x + 16f, platY - 91f, p)
+            p.color = Color.rgb(255, 215, 65)
+            c.drawCircle(g.x, platY - 97f, 2.5f, p)
+            p.color = Color.rgb(20, 24, 32)
+            c.drawRect(g.x + g.dir * 8f, platY - 92f, g.x + g.dir * 21f, platY - 89f, p)
         } else {
             p.color = if (g.stun > 0f) Color.GRAY else Color.rgb(28, 46, 88)
             c.drawRect(g.x - 15f, platY - 72f, g.x + 15f, platY - 22f, p)
@@ -607,7 +626,7 @@ object TrainRenderer {
 
         if (g.stun <= 0f) {
             p.color = if (g.isPolice) {
-                Color.argb(if (dark > 0.25f) 90 else 45, 180, 220, 255)
+                Color.argb(if (dark > 0.25f) 90 else 45, 120, 195, 255)
             } else {
                 Color.argb(if (dark > 0.25f) 85 else 35, 255, 240, 130)
             }
