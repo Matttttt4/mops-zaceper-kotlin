@@ -1108,12 +1108,19 @@ class GameView(context: Context) : View(context) {
 
             "JAIL" -> {
                 jailTimer = max(0f, jailTimer - dt)
-                p.color = Color.rgb(42, 46, 56); canvas.drawRect(0f, 0f, w, h, p)
-                p.color = Color.rgb(28, 32, 40); canvas.drawRect(0f, h * 0.62f, w, h, p)
+                p.color = Color.rgb(42, 46, 56)
+                canvas.drawRect(0f, 0f, w, h, p)
+                p.color = Color.rgb(28, 32, 40)
+                canvas.drawRect(0f, h * 0.62f, w, h, p)
 
-                val cellL = w * 0.5f - 220f; val cellT = 105f; val cellR = w * 0.5f + 220f; val cellB = 345f
-                p.color = Color.rgb(20, 24, 32); canvas.drawRect(cellL, cellT, cellR, cellB, p)
-                p.color = Color.rgb(110, 75, 45); canvas.drawRect(cellL + 30f, cellB - 35f, cellR - 30f, cellB - 20f, p)
+                val cellL = w * 0.5f - 220f
+                val cellT = 105f
+                val cellR = w * 0.5f + 220f
+                val cellB = 345f
+                p.color = Color.rgb(20, 24, 32)
+                canvas.drawRect(cellL, cellT, cellR, cellB, p)
+                p.color = Color.rgb(110, 75, 45)
+                canvas.drawRect(cellL + 30f, cellB - 35f, cellR - 30f, cellB - 20f, p)
                 drawPug(canvas, w * 0.5f, cellB - 48f, 1f, 0f)
 
                 p.color = Color.rgb(150, 160, 175)
@@ -1122,35 +1129,54 @@ class GameView(context: Context) : View(context) {
                     canvas.drawRect(bx, cellT, bx + 10f, cellB, p)
                     bx += 42f
                 }
-                p.style = Paint.Style.STROKE; p.strokeWidth = 8f; p.color = Color.LTGRAY
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 8f
+                p.color = Color.LTGRAY
                 canvas.drawRect(cellL, cellT, cellR, cellB, p)
                 p.style = Paint.Style.FILL
 
-p.textAlign = Paint.Align.CENTER; p.textSize = 30f; p.color = Color.rgb(255, 75, 75)
-canvas.drawText("ОТДЕЛЕНИЕ ТРАНСПОРТНОЙ БЕЗОПАСНОСТИ", w * 0.5f, 70f, p)
-p.textSize = 23f; p.color = Color.rgb(255, 215, 0)
-canvas.drawText(jailReport, w * 0.5f, 390f, p)
-val bw = 440f
-p.color = Color.DKGRAY; canvas.drawRoundRect(w * 0.5f - bw * 0.5f, 415f, w * 0.5f + bw * 0.5f, 438f, 10f, 10f, p)
-p.color = Color.rgb(79, 168, 232); canvas.drawRoundRect(w * 0.5f - bw * 0.5f, 415f, w * 0.5f - bw * 0.5f + bw * (1f - jailTimer / jailMax), 438f, 10f, 10f, p)
-val ol = w * 0.5f - 170f; val ot = h - 95f
-if (jailTimer > 0f) {
-p.color = Color.DKGRAY; canvas.drawRoundRect(ol, ot, ol + 340f, ot + 66f, 14f, 14f, p)
-p.color = Color.LTGRAY; p.textSize = 24f
-canvas.drawText("ОСТАЛОСЬ: ${"%.1f".format(jailTimer)} СЕК", w * 0.5f, ot + 42f, p)
-} else {
-p.color = Color.rgb(46, 178, 82); canvas.drawRoundRect(ol, ot, ol + 340f, ot + 66f, 14f, 14f, p)
-p.color = Color.WHITE; p.textSize = 24f
-canvas.drawText("ВЫЙТИ НА ВОКЗАЛ", w * 0.5f, ot + 42f, p)
-if (hitRect(ol, ot, ol + 340f, ot + 66f)) {
-px = 220f; py = platY; guards = mutableListOf(Guard(840f, -1f)); state = "PLAYING"
-}
-}
-}
-}
-canvas.restore()
-synchronized(taps) { taps.clear() }
-invalidate()
-}
-    }
+                p.textAlign = Paint.Align.CENTER
+                p.textSize = 30f
+                p.color = Color.rgb(255, 75, 75)
+                canvas.drawText("ОТДЕЛЕНИЕ ТРАНСПОРТНОЙ БЕЗОПАСНОСТИ", w * 0.5f, 70f, p)
+                p.textSize = 23f
+                p.color = Color.rgb(255, 215, 0)
+                canvas.drawText(jailReport, w * 0.5f, 390f, p)
+
+                val bw = 440f
+                p.color = Color.DKGRAY
+                canvas.drawRoundRect(w * 0.5f - bw * 0.5f, 415f, w * 0.5f + bw * 0.5f, 438f, 10f, 10f, p)
+                p.color = Color.rgb(79, 168, 232)
+                canvas.drawRoundRect(w * 0.5f - bw * 0.5f, 415f, w * 0.5f - bw * 0.5f + bw * (1f - jailTimer / jailMax), 438f, 10f, 10f, p)
+
+                val ol = w * 0.5f - 170f
+                val ot = h - 95f
+                if (jailTimer > 0f) {
+                    p.color = Color.DKGRAY
+                    canvas.drawRoundRect(ol, ot, ol + 340f, ot + 66f, 14f, 14f, p)
+                    p.color = Color.LTGRAY
+                    p.textSize = 24f
+                    canvas.drawText("ОСТАЛОСЬ: ${"%.1f".format(jailTimer)} СЕК", w * 0.5f, ot + 42f, p)
+                } else {
+                    p.color = Color.rgb(46, 178, 82)
+                    canvas.drawRoundRect(ol, ot, ol + 340f, ot + 66f, 14f, 14f, p)
+                    p.color = Color.WHITE
+                    p.textSize = 24f
+                    canvas.drawText("ВЫЙТИ НА ВОКЗАЛ", w * 0.5f, ot + 42f, p)
+                    if (hitRect(ol, ot, ol + 340f, ot + 66f)) {
+                        px = 220f
+                        py = platY
+                        guards = mutableListOf(Guard(840f, -1f))
+                        state = "PLAYING"
+                    }
                 }
+            }
+        }
+
+        canvas.restore()
+        synchronized(taps) {
+            taps.clear()
+        }
+        invalidate()
+    }
+}
