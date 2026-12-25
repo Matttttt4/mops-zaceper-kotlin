@@ -188,7 +188,7 @@ object TrainRenderer {
             pxPole += 420f
         }
 
-        p.color = Color.rgb(140, 60, 66, 70)
+        p.color = Color.argb(70, 140, 60, 66)
         c.drawRect(0f, topY - 82f, 0f, topY - 80f, p)
 
         for (g in 0..1) {
@@ -388,7 +388,7 @@ object TrainRenderer {
         when (idx) {
             0 -> {
                 p.color = Color.rgb(232, 212, 184); c.drawRect(w * 0.18f, platY - 235f, w * 0.66f, platY, p)
-                p.color = Color.rgb(205, 110, 105, 235)
+                p.color = Color.argb(235, 205, 110, 105)
                 c.drawArc(w * 0.30f - 140f, platY - 365f, w * 0.30f + 140f, platY - 105f, 180f, 180f, true, p)
                 p.color = Color.WHITE; c.drawCircle(w * 0.30f, platY - 195f, 28f, p)
                 val sx = w * 0.72f
@@ -437,7 +437,6 @@ object TrainRenderer {
                 c.drawText("УКРЫТИЕ", w * 0.85f, platY - 28f, p)
             }
             else -> {
-                // 6. ГОРОДСКАЯ: многоэтажки и витрины города
                 p.color = Color.rgb(74, 86, 108); c.drawRect(w * 0.08f, platY - 265f, w * 0.34f, platY, p)
                 p.color = Color.rgb(58, 68, 88); c.drawRect(w * 0.36f, platY - 220f, w * 0.68f, platY, p)
                 p.color = if (dark > 0.25f) Color.rgb(255, 220, 110) else Color.rgb(155, 210, 245)
@@ -456,17 +455,13 @@ object TrainRenderer {
 
     fun drawCitizen(c: Canvas, p: Paint, cit: Citizen, platY: Float) {
         p.style = Paint.Style.FILL
-        // Тело прохожего
         p.color = cit.shirtCol
         c.drawRect(cit.x - 13f, platY - 66f, cit.x + 13f, platY - 20f, p)
-        // Джинсы
         p.color = Color.rgb(45, 58, 82)
         c.drawRect(cit.x - 12f, platY - 24f, cit.x + 12f, platY, p)
-        // Голова
         p.color = Color.rgb(240, 200, 170)
         c.drawCircle(cit.x, platY - 78f, 11.5f, p)
 
-        // Если прохожий реагирует (снимает на телефон или звонит в ТБ)
         if (cit.reactTimer > 0f) {
             p.color = Color.rgb(25, 30, 42)
             c.drawRect(cit.x + cit.dir * 14f, platY - 68f, cit.x + cit.dir * 22f, platY - 52f, p)
