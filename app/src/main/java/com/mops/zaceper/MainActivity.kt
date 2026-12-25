@@ -71,6 +71,7 @@ class GameView(context: Context) : View(context) {
     private var grabbed = false
     private var escapeProg = 0f
     private var grabTimer = 0f
+    private var escapeInvuln = 0f
     private var bushTimer = 0f
     private var scarfWave = 0f
 
@@ -91,7 +92,6 @@ class GameView(context: Context) : View(context) {
     private var joyStickX = 115f
     private var joyStickY = 0f
     private val taps = mutableListOf<PointF>()
-
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (width == 0 || height == 0) return true
         scaleFactor = width.toFloat() / vw
@@ -146,6 +146,7 @@ class GameView(context: Context) : View(context) {
         }
         return false
     }
+
     override fun onDraw(canvas: Canvas) {
         if (width == 0 || height == 0) return
         scaleFactor = width.toFloat() / vw
@@ -170,6 +171,7 @@ class GameView(context: Context) : View(context) {
         val dark = TrainRenderer.drawSky(canvas, p, timeOfDay, w, h)
         if (bannerTimer > 0f) bannerTimer -= dt
         if (wantedCooldown > 0f) wantedCooldown -= dt
+        if (escapeInvuln > 0f) escapeInvuln -= dt
 
         when (state) {
             "MENU" -> {
@@ -423,7 +425,6 @@ class GameView(context: Context) : View(context) {
                         }
                     }
                 }
-
                 if (hasBat && hitRect(batL, batT, batL + 100f, batT + 80f)) {
                     for (g in guards) {
                         if (abs(g.x - px) < 95f && g.stun <= 0f) {
@@ -441,15 +442,18 @@ class GameView(context: Context) : View(context) {
                         val sees = abs(g.x - px) < 175f && (gripped != null || wanted > 0)
                         if (sees) {
                             g.dir = sign(px - g.x).let { if (it == 0f) 1f else it }
-                            g.x += g.dir * 145f * dt; g.spotTimer += dt
-                            if (gripped != null && wanted == 0 && g.spotTimer > 0.8f) { SoundFX.siren(); wanted = 1; wantedCooldown = 5f }
-                            if (abs(g.x - px) < 36f && !grabbed) { SoundFX.siren(); grabbed = true; gripped = null; escapeProg = 0.20f; grabTimer = 2.8f }
+                            g.x += g.dir * 105f * dt; g.spotTimer += dt
+                            if (gripped != null && wanted == 0 && g.spotTimer > 1.0f) { SoundFX.siren(); wanted = 1; wantedCooldown = 5f }
+                            if (gripped == null && escapeInvuln <= 0f && abs(g.x - px) < 34f && !grabbed) {
+                                SoundFX.siren(); grabbed = true; escapeProg = 0.25f; grabTimer = 3.0f
+                            }
                         } else {
-                            g.spotTimer = 0f; g.x += g.dir * 65f * dt
+                            g.spotTimer = 0f; g.x += g.dir * 55f * dt
                             if (g.x < 100f || g.x > w - 100f) g.dir *= -1f
                         }
                     }
                 }
+
                 if (grabbed) {
                     grabTimer -= dt
                     val el = w * 0.5f - 160f; val et = h * 0.40f
@@ -458,13 +462,15 @@ class GameView(context: Context) : View(context) {
                     canvas.drawText("ВЫРВАТЬСЯ!", w * 0.5f, et + 48f, p)
                     p.color = Color.rgb(255, 215, 0); canvas.drawRect(el + 24f, et + 64f, el + 24f + 272f * escapeProg, et + 78f, p)
 
-                    if (hitRect(el, et, el + 320f, et + 92f)) escapeProg += 0.16f
+                    if (hitRect(el, et, el + 320f, et + 92f)) escapeProg += 0.22f
                     if (escapeProg >= 1f) {
                         grabbed = false
-                        if (Random.nextFloat() < (if (hasBat) 0.85f else 0.65f)) {
+                        if (Random.nextFloat() < (if (hasBat) 0.90f else 0.75f)) {
                             SoundFX.jump()
+                            escapeInvuln = 2.5f
+                            for (g in guards) { if (abs(g.x - px) < 85f) { g.stun = 2.5f; g.x += sign(g.x - px) * 55f } }
                             if (wantedCooldown <= 0f) { wanted = min(4, wanted + 1); wantedCooldown = 5f }
-                            px = (px - facing * 115f).coerceIn(40f, w - 40f); bannerText = "ПОВЕЗЛО! ВЫРВАЛСЯ ОТ ТБ!"; bannerTimer = 2.2f
+                            px = (px - facing * 90f).coerceIn(40f, w - 40f); bannerText = "ВЫРВАЛСЯ! ТБ ОГЛУШЁН НА 2.5 СЕК!"; bannerTimer = 2.2f
                         } else {
                             grabTimer = 0f; bannerText = "НЕ УДАЛОСЬ ВЫРВАТЬСЯ!"; bannerTimer = 2f
                         }
@@ -492,7 +498,6 @@ class GameView(context: Context) : View(context) {
 
                 if (bannerTimer > 0f) { p.textAlign = Paint.Align.CENTER; p.color = Color.YELLOW; p.textSize = 28f; canvas.drawText(bannerText, w * 0.5f, 110f, p) }
             }
-
             "SHOP" -> {
                 p.color = Color.argb(245, 14, 18, 28); canvas.drawRect(0f, 0f, w, h, p)
                 p.textAlign = Paint.Align.LEFT; p.textSize = 32f; p.color = Color.rgb(255, 215, 0)
@@ -500,7 +505,7 @@ class GameView(context: Context) : View(context) {
                 p.textAlign = Paint.Align.RIGHT; p.color = Color.WHITE; canvas.drawText("МОНЕТЫ: $coins", w - 40f, 58f, p)
 
                 val items = if (stationIdx == 2) listOf(
-                    Triple("БИТА", "Шанс побега 85% + удар", 150 to hasBat),
+                    Triple("БИТА", "Шанс побега 90% + удар", 150 to hasBat),
                     Triple("КОФЕ (x1)", "Мгновенно вернёт бег", 45 to false),
                     Triple("ПЕРЧАТКИ", "Меньше шанс срыва", 120 to hasGloves)
                 ) else listOf(
