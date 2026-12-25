@@ -17,6 +17,7 @@ class MainActivity : Activity() {
 }
 
 class GameView(context: Context) : View(context) {
+    private val prefs = context.getSharedPreferences("mops_zaceper_save", Context.MODE_PRIVATE)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var lastNs = System.nanoTime()
 
@@ -59,19 +60,31 @@ class GameView(context: Context) : View(context) {
     private var gripped: GripSpot? = null
     private var gripOffX = 0f
     private var gripOffY = 0f
-    private var coins = 120
+
+    private var coins = prefs.getInt("coins", 120)
     private var wanted = 0
     private var wantedCooldown = 0f
     private var policeAlert = false
     private var cityStarLock = false
 
-    private var hasGloves = false
-    private var hasSneakers = false
-    private var hasBat = false
-    private var hasCamera = false
-    private var coffeeCount = 1
+    private var hasGloves = prefs.getBoolean("hasGloves", false)
+    private var hasSneakers = prefs.getBoolean("hasSneakers", false)
+    private var hasBat = prefs.getBoolean("hasBat", false)
+    private var hasCamera = prefs.getBoolean("hasCamera", false)
+    private var coffeeCount = prefs.getInt("coffeeCount", 1)
     private var sandwichTimer = 0f
     private var cameraTick = 0f
+
+    private fun saveProgress() {
+        prefs.edit()
+            .putInt("coins", coins)
+            .putBoolean("hasGloves", hasGloves)
+            .putBoolean("hasSneakers", hasSneakers)
+            .putBoolean("hasBat", hasBat)
+            .putBoolean("hasCamera", hasCamera)
+            .putInt("coffeeCount", coffeeCount)
+            .apply()
+    }
     private var stamina = 1.0f
     private var isSprinting = false
     private var sprintExhausted = false
@@ -209,7 +222,7 @@ class GameView(context: Context) : View(context) {
                 trainX = 460f + dt
                 wheelAngle += 18f * dt
                 if (trainX > w + 150f) trainX = -trainLen - 150f
-                TrainRenderer.drawTrain(canvas, p, trainKind, trainX, trainLen, trainH, railY, 1f, dark, bgScroll, wheelAngle, 1f)
+                TrainRenderer.drawTrain(canvas, p, trainKind, trainX, trainLen, trainH, railY, dark, bgScroll, wheelAngle, 1f)
 
                 val ng = Guard(w * 0.48f + sin(now / 1e9f) * 90f, if (cos(now / 1e9f) >= 0f) 1f else -1f)
                 TrainRenderer.drawGuard(canvas, p, ng, platY, dark, 0f)
@@ -269,7 +282,8 @@ class GameView(context: Context) : View(context) {
                     p.color = Color.rgb(255, 215, 0); canvas.drawCircle(520f, platY - 18f, 14f, p)
                     if (abs(px - 520f) < 40f) {
                         SoundFX.coin()
-                        coins += 20; depotCoinActive = false; bannerText = "+20 МОНЕТ В ДЕПО!"; bannerTimer = 2f
+                        coins += 20; depotCoinActive = false; saveProgress()
+                        bannerText = "+20 МОНЕТ В ДЕПО!"; bannerTimer = 2f
                     }
                 }
 
@@ -307,7 +321,6 @@ class GameView(context: Context) : View(context) {
                         val spd = if (emergencyStopped) 0f else trainKind.speed
                         currentSpeedKmh = if (emergencyStopped) 0 else trainKind.kmh
                         trainX = centerTrainX + sin(now / 3e7f) * 2f
-                        // Длинные перегоны на дальних станциях (Лесная и Городская)
                         val distMult = if (stationIdx >= 4 || nextSt >= 4) 0.58f else 1.0f
                         travelProg += spd * dt * 0.16f * distMult
                         bgScroll += trainDir * spd * 1.4f * dt
@@ -315,12 +328,12 @@ class GameView(context: Context) : View(context) {
                         wheelAngle += trainDir * (spd / 25f) * dt
                         if (spd > 0f && (travelProg * 10f).toInt() % 6 == 0 && Random.nextFloat() < 0.22f) SoundFX.wheel()
 
-                        // Экшн-камера: каждые 5 секунд езды на зацепе начисляет +1 монету
                         if (hasCamera && gripped != null && spd > 0f) {
                             cameraTick += dt
                             if (cameraTick >= 5.0f) {
                                 cameraTick -= 5.0f
                                 coins += 1
+                                saveProgress()
                                 SoundFX.coin()
                             }
                         }
@@ -355,7 +368,6 @@ class GameView(context: Context) : View(context) {
                             guards = MutableList(gCount) { i ->
                                 Guard(420f + i * 190f, if (i % 2 == 0) -1f else 1f, isPolice = polOnStation)
                             }
-                            // Обычные люди появляются ТОЛЬКО на 6-й станции (stationIdx == 5, "6. ГОРОДСКАЯ")
                             citizens = if (stationIdx == 5) {
                                 mutableListOf(
                                     Citizen(310f, 1f, Color.rgb(225, 95, 115)),
@@ -369,6 +381,7 @@ class GameView(context: Context) : View(context) {
                                 SoundFX.coin()
                                 val earned = (trainKind.reward * spot.mult * (if (stationIdx == 2) 1.5f else 1f)).toInt()
                                 coins += earned
+                                saveProgress()
                                 bannerText = if (polOnStation) {
                                     "НАРЯД ПОЛИЦИИ ЖДЕТ НА ${stationNames[stationIdx]}! +$earned МОНЕТ"
                                 } else {
@@ -383,7 +396,6 @@ class GameView(context: Context) : View(context) {
                 }
                 TrainRenderer.drawTrain(canvas, p, trainKind, trainX, trainLen, trainH, railY, dark, bgScroll, wheelAngle, trainDir)
 
-                // Отрисовка и логика обычных людей на 6-й станции ("6. ГОРОДСКАЯ")
                 if (onStation && stationIdx == 5) {
                     for (c in citizens) {
                         TrainRenderer.drawCitizen(canvas, p, c, platY)
@@ -395,23 +407,19 @@ class GameView(context: Context) : View(context) {
                                 c.reacted = true
                                 c.dir = sign(px - c.x).let { if (it == 0f) 1f else it }
                                 if (Random.nextFloat() < 0.65f) {
-                                    // Снимает на телефон и выкладывает в сеть (без бонуса монет и без ТВ)
                                     c.actionType = "PHONE"
                                     c.reactTimer = 3.5f
                                     if (Random.nextFloat() < 0.78f) {
-                                        // Большой шанс: сразу начисляется 1 звезда розыска (сбросить можно только на Лесной или откупом)
                                         wanted = min(4, wanted + 1)
                                         cityStarLock = true
                                         SoundFX.siren()
                                         bannerText = "ЛЮДИ ВЫЛОЖИЛИ В СЕТЬ! +1 ЗВЕЗДА (СКРЫТЬСЯ НА ЛЕСНОЙ)!"
                                         bannerTimer = 3.4f
                                     } else {
-                                        // Маленький шанс: обошлось без звезды
                                         bannerText = "ЛЮДИ СНЯЛИ НА ТЕЛЕФОН, НО ОБОШЛОСЬ БЕЗ РОЗЫСКА!"
                                         bannerTimer = 2.6f
                                     }
                                 } else {
-                                    // Вызывает ТБ на станцию
                                     c.actionType = "CALL_TB"
                                     c.reactTimer = 3.5f
                                     if (!tbCalledByCitizen) {
@@ -474,7 +482,7 @@ class GameView(context: Context) : View(context) {
                     p.color = Color.WHITE; p.textSize = 19f
                     canvas.drawText("КОФЕ ($coffeeCount)", cofL + 54f, cofT + 48f, p)
                     if (hitRect(cofL, cofT, cofL + 108f, cofT + 80f)) {
-                        SoundFX.coin(); coffeeCount--; stamina = 1f; sprintExhausted = false
+                        SoundFX.coin(); coffeeCount--; stamina = 1f; sprintExhausted = false; saveProgress()
                         bannerText = "КОФЕ ВЫПИТО! ДЫХАНИЕ ВОССТАНОВЛЕНО!"; bannerTimer = 2f
                     }
                 }
@@ -544,7 +552,6 @@ class GameView(context: Context) : View(context) {
                         }
                     }
 
-                    // Удар битой: 50% оглушение, 42% уворот + вызов полиции, 8% уворот без вызова
                     if (hasBat && hitRect(batL, batT, batL + 108f, batT + 80f)) {
                         for (g in guards) {
                             if (abs(g.x - px) < 95f && g.stun <= 0f) {
@@ -580,7 +587,6 @@ class GameView(context: Context) : View(context) {
                     if (onStation || emergencyStopped) {
                         TrainRenderer.drawGuard(canvas, p, g, platY, dark, sirenPhase)
                         if (g.stun > 0f) { g.stun -= dt; continue }
-                        // Если ТБ вызвали прохожие и игрок спрыгнул на перрон — ТБ агрится даже если потом зацепиться обратно
                         if (tbCalledByCitizen && gripped == null) g.alertedByCitizen = true
                         val sees = (abs(g.x - px) < (if (g.isPolice) 240f else 175f) && (gripped == null || wanted > 0)) || g.alertedByCitizen
                         if (sees) {
@@ -630,6 +636,7 @@ class GameView(context: Context) : View(context) {
                         } else {
                             val fine = min(coins, st * 25); coins -= fine; jailReport = "РОЗЫСК $st ЗВ. ШТРАФ -$fine МОНЕТ"
                         }
+                        saveProgress()
                         wanted = 0; policeAlert = false; cityStarLock = false; tbCalledByCitizen = false
                         stationIdx = 0; trainPhase = "STOPPED"; emergencyStopped = false; state = "JAIL"
                     }
@@ -705,6 +712,7 @@ class GameView(context: Context) : View(context) {
                                 3 -> { stamina = 1f; sprintExhausted = false; sandwichTimer = 30f }
                             }
                         }
+                        saveProgress()
                     }
                 }
 
@@ -752,7 +760,7 @@ class GameView(context: Context) : View(context) {
         }
 
         canvas.restore()
-        synchronized(taps) { taps.clear() }
-        invalidate()
-    }
+synchronized(taps) { taps.clear() }
+invalidate()
+}
 }
