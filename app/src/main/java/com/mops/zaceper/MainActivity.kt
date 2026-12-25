@@ -353,7 +353,6 @@ class GameView(context: Context) : View(context) {
                             }
                         }
 
-                        // На перегоне полиция поезд НЕ останавливает — она дежурит на 2 соседних станциях
                         if (wanted >= 4 && !policeAlert && !emergencyStopped && travelProg > 35f) {
                             SoundFX.siren(); emergencyStopped = true
                             bannerText = "4 ЗВЕЗДЫ! ЭКСТРЕННАЯ ОСТАНОВКА ПОЕЗДА!"
@@ -637,8 +636,14 @@ class GameView(context: Context) : View(context) {
                             val chaseSpd = if (g.isPolice) 195f else 155f
                             g.x += g.dir * chaseSpd * dt; g.spotTimer += dt
                             if (wanted == 0 && g.spotTimer > 1.0f) { SoundFX.siren(); wanted = 1; wantedCooldown = 4f }
-                            if (escapeInvuln <= 0f && abs(g.x - px) < 34f && py >= platY - 38f && !grabbed) {
-                                SoundFX.siren(); grabbed = true; escapeProg = 0.25f; grabTimer = 3.0f
+                            if (escapeInvuln <= 0f && abs(g.x - px) < 28f && !grabbed) {
+                                if (vy > 0f && py < platY - 30f && py > platY - 95f) {
+                                    SoundFX.jump()
+                                    vy = -380f
+                                    g.stun = 1.5f
+                                } else if (onGround && py >= platY - 12f) {
+                                    SoundFX.siren(); grabbed = true; escapeProg = 0.25f; grabTimer = 3.0f
+                                }
                             }
                         } else {
                             g.spotTimer = 0f; g.x += g.dir * 55f * dt
