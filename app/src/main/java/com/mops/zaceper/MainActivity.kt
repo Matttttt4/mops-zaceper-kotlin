@@ -557,6 +557,19 @@ class GameView(context: Context) : View(context) {
                         if (abs(joyValX) > 0.1f) { facing = sign(joyValX); scarfWave += dt * (if (isSprinting) 2.4f else 1.2f) }
                         if (hitRect(jumpL, jumpT, jumpL + 92f, jumpT + 92f) && onGround) { SoundFX.jump(); vy = -490f; onGround = false }
                         vy += 980f * dt; px = (px + vx * dt).coerceIn(30f, w - 30f); py += vy * dt
+
+                        if (!onGround && vy > 0f && (onStation || emergencyStopped)) {
+                            for (g in guards) {
+                                if (g.stun <= 0f && abs(g.x - px) < 38f && py in (platY - 115f)..(platY - 25f)) {
+                                    SoundFX.jump()
+                                    vy = -420f
+                                    g.stun = 2.0f
+                                    escapeInvuln = 0.7f
+                                    break
+                                }
+                            }
+                        }
+
                         if (py >= platY) { py = platY; vy = 0f; onGround = true }
 
                         if (onStation && stationIdx == 4 && px > w * 0.8f && wanted < 5) {
@@ -636,14 +649,8 @@ class GameView(context: Context) : View(context) {
                             val chaseSpd = if (g.isPolice) 195f else 155f
                             g.x += g.dir * chaseSpd * dt; g.spotTimer += dt
                             if (wanted == 0 && g.spotTimer > 1.0f) { SoundFX.siren(); wanted = 1; wantedCooldown = 4f }
-                            if (escapeInvuln <= 0f && abs(g.x - px) < 28f && !grabbed) {
-                                if (vy > 0f && py < platY - 30f && py > platY - 95f) {
-                                    SoundFX.jump()
-                                    vy = -380f
-                                    g.stun = 1.5f
-                                } else if (onGround && py >= platY - 12f) {
-                                    SoundFX.siren(); grabbed = true; escapeProg = 0.25f; grabTimer = 3.0f
-                                }
+                            if (escapeInvuln <= 0f && onGround && abs(g.x - px) < 28f && !grabbed) {
+                                SoundFX.siren(); grabbed = true; escapeProg = 0.25f; grabTimer = 3.0f
                             }
                         } else {
                             g.spotTimer = 0f; g.x += g.dir * 55f * dt
@@ -819,5 +826,5 @@ px = 220f; py = platY; guards = mutableListOf(Guard(840f, -1f)); state = "PLAYIN
 canvas.restore()
 synchronized(taps) { taps.clear() }
 invalidate()
-}
-}
+} 
+} 
