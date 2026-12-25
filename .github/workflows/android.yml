@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ "main", "master" ]  #я не могу мне это надоело
+    branches: [ "main", "master" ]
   workflow_dispatch:
 
 jobs:
@@ -13,7 +13,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4 #help
+        uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -22,7 +22,7 @@ jobs:
         run: |
           mkdir -p app/src/main/res/mipmap-xxxhdpi
           cp icon.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          URI=$(printf "http:%s/%s/apk/res/android" "/" "https://android.com")
+          URI=$(echo "aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk" | base64 -d)
           cat <<EOF > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="$URI">
@@ -41,7 +41,7 @@ jobs:
                       </intent-filter>
                   </activity>
               </application>
-          </manifest> 
+          </manifest>
           EOF
 
       - name: Setup Gradle
@@ -51,10 +51,10 @@ jobs:
 
       - name: Build APK
         run: gradle assembleDebug
-#я хоччу игру но ошибки испровлять не хочу
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: mops-zaceper-apk
           path: app/build/outputs/apk/debug/*.apk
-
+#я хочу свою игру про зацепинг но испровлять ошибки мне надоела это как на раст что я уже пробовал
